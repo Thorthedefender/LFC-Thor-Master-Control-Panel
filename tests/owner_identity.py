@@ -108,6 +108,38 @@ def run(candidate):
                     assert call("windows","app-execute",payload)==(200,result)
                     assert call("windows","target-status",{"session":ws,"target_id":app})[1]["version"]=="0.2.0-test"
                     assert call("windows","target-status",{"session":ws,"target_id":app})[1]["status"]=="ready"
+                db=other
+                code,dbinfo=call("windows","db-status",{"session":ws,"target_id":db})
+                assert code==200 and dbinfo["fixture"] and dbinfo["source"]["schema_version"]==1 and dbinfo["backups"]==[]
+                assert call("windows","db-status",{"session":ws,"target_id":app})[0]==403
+                def db_preview(kind,snapshot=None,op=None,target_id=db):
+                    return call("windows","db-preview",{"session":ws,"operation_id":op or id(),"target_id":target_id,"kind":kind,"snapshot_id":snapshot})
+                assert db_preview("DROP TABLE")[0]==403 and db_preview("restore",id())[0]==403
+                assert db_preview("backup",target_id=app)[0]==403
+                def db_run(kind,snapshot=None):
+                    code,operation=db_preview(kind,snapshot)
+                    assert code==200 and operation["state"]=="previewed",operation
+                    payload={"session":ws,"operation_id":operation["operation_id"],"digest":operation["digest"]}
+                    assert db_preview(kind,snapshot,operation["operation_id"])[1]==operation
+                    assert call("windows","db-execute",payload)[0]==403
+                    assert call("windows","db-approve",{**payload,"digest":"1"*64})[0]==403
+                    assert call("android","db-approve",{**payload,"session":asess})[0]==403
+                    assert call("windows","db-approve",payload)[1]["state"]=="approved"
+                    code,result=call("windows","db-execute",payload)
+                    assert code==200 and result["state"]=="completed" and not result["after"]["promotion"],result
+                    assert call("windows","db-execute",payload)==(200,result)
+                    return result["after"]
+                backup=db_run("backup")
+                snap=backup["backup"]["snapshot_id"];assert backup["source"]==dbinfo["source"] and len(backup["backup"]["sha256"])==64
+                restored=db_run("restore",snap)
+                assert restored["restored"]==restored["source"]==dbinfo["source"]
+                migrated=db_run("migrate",snap)
+                assert migrated["source"]["schema_version"]==2 and migrated["source"]["integrity"]=="verified"
+                assert call("windows","target-status",{"session":ws,"target_id":db})[1]["version"]=="0.2.0-test"
+                assert db_preview("migrate",snap)[0]==403
+                after=db_run("restore",snap)
+                assert after["restored"]==dbinfo["source"] and after["source"]==migrated["source"]
+                assert call("windows","db-status",{"session":ws,"target_id":db})[1]["restore_count"]==2
                 assert call("windows","execute",{"session":ws})[0]==404
                 assert call("windows","revoke",{"session":ws})==(200,{"state":"revoked"})
                 assert call("windows","session-status",{"session":ws})[0]==403

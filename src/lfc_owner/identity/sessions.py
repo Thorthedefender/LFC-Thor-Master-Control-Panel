@@ -128,6 +128,11 @@ class OwnerSessions:
         p,row,_=self._session(client,token,org,event,device,secret,scope)
         return p,row
 
+    def require_db_action(self,client,token,org,event,device,secret,scope):
+        if scope not in ("owner.db.status","owner.db.preview","owner.db.approve","owner.db.execute"):raise OwnerDenied("Unsupported db scope")
+        p,row,_=self._session(client,token,org,event,device,secret,scope)
+        return p,row
+
     def require_target_read(self,client,token,org,event,device,secret):
         self._session(client,token,org,event,device,secret,"owner.target.read")
 

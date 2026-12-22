@@ -12,13 +12,15 @@ from ..targets.process import ManagedProcess
 from ..targets.actions import ServerActions
 from ..targets.application import ManagedApplication
 from ..targets.app_actions import ApplicationActions
+from ..targets.database import RegisteredTestDatabase
+from ..targets.db_actions import DatabaseActions
 
 from lfc_foundation.identity import OwnerTrust,OwnerBinding,OwnerTestIssuer
 from lfc_foundation.values import new_id
 from .sessions import CLIENTS,OwnerSessions
 from .provider import OwnerIdentityProvider
 
-SCOPES="owner.status.read owner.device.enroll owner.device.revoke owner.action.preview owner.target.read owner.server.preview owner.server.approve owner.server.execute owner.server.diagnostics owner.server.config-preview owner.app.status owner.app.preview owner.app.approve owner.app.execute"
+SCOPES="owner.status.read owner.device.enroll owner.device.revoke owner.action.preview owner.target.read owner.server.preview owner.server.approve owner.server.execute owner.server.diagnostics owner.server.config-preview owner.app.status owner.app.preview owner.app.approve owner.app.execute owner.db.status owner.db.preview owner.db.approve owner.db.execute"
 
 
 @contextmanager
@@ -38,7 +40,7 @@ def owner_fixture(config,policy,*,clock=time):
             descriptor=os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
             with os.fdopen(descriptor,"w") as stream:stream.write(iss.issue(subject,SCOPES))
             file_paths[c]=str(path)
-        targets=[];managed={};apps={}
+        targets=[];managed={};apps={};dbs={}
         for kind in ("server","application","database"):
             identifier=new_id()
             child=None
@@ -46,11 +48,14 @@ def owner_fixture(config,policy,*,clock=time):
                 child=ManagedProcess(root/"managed-fixture");cleanup.callback(child.close);child.start();managed[identifier]=(org,event,child)
             if kind=="application":
                 child=ManagedApplication(root/"application-fixture");cleanup.callback(child.close);apps[identifier]=(org,event,child)
+            if kind=="database":
+                child=RegisteredTestDatabase(root/"database-fixture",clock=clock);dbs[identifier]=(org,event,child)
             server=cleanup.enter_context(TestTargetServer(kind,root,policy,child));thread=Thread(target=server.serve_forever,daemon=True);thread.start()
             def stop(s=server,t=thread):s.shutdown();t.join(3)
             cleanup.callback(stop)
             targets.append(TargetSpec(identifier,kind,"Synthetic "+kind,"lfc-test-"+kind,"0.1.0-test",org,event,
-                f"https://127.0.0.1:{server.server_port}",TlsClientPolicy(ca_file=policy.cert_file),("0.2.0-test",) if kind=="application" else ()))
+                f"https://127.0.0.1:{server.server_port}",TlsClientPolicy(ca_file=policy.cert_file),("0.2.0-test",) if kind in ("application","database") else ()))
         actions=ServerActions(config,root,managed,clock=clock);cleanup.callback(actions.close)
         app_actions=ApplicationActions(config,root,apps,clock=clock);cleanup.callback(app_actions.close)
-        yield OwnerIdentityProvider(authority,TargetInventory(config,tuple(targets),clock=clock),actions,app_actions),{"org_id":org,"event_id":event,"proof_files":file_paths,"mode":"test-only"}
+        db_actions=DatabaseActions(config,root,dbs,clock=clock);cleanup.callback(db_actions.close)
+        yield OwnerIdentityProvider(authority,TargetInventory(config,tuple(targets),clock=clock),actions,app_actions,db_actions),{"org_id":org,"event_id":event,"proof_files":file_paths,"mode":"test-only"}
