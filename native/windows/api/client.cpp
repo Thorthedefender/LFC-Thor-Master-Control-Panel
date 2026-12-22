@@ -48,6 +48,25 @@ void OwnerClient::sign_out(bool revoke)noexcept{
     try{if(active())call(revoke?"revoke":"session-close",{});}catch(...){}
     wipe(proof_);wipe(session_);expiry_=0;pending_.reset();
 }
+Json OwnerClient::summary_status(){
+    auto body=call("summary-status",{});auto& root=body.as<Object>();
+    auto overall=string_field(body,"status");
+    if(string_field(body,"org_id")!=scope_.org||string_field(body,"event_id")!=scope_.event||
+       (overall!="ready"&&overall!="partial"&&overall!="unavailable"))deny();
+    auto& providers=root.at("providers").as<Object>();
+    if(providers.size()!=2)deny();
+    unsigned count=0;
+    for(auto provider:{"LFC-Staff-System","LFC-Reg-System"}){
+        auto& section=providers.at(provider);auto& row=section.as<Object>();
+        auto status=string_field(section,"status");
+        if(status=="ready"){auto& data=row.at("data");if(row.size()!=2||string_field(data,"provider")!=provider||string_field(data,"org_id")!=scope_.org||string_field(data,"event_id")!=scope_.event)deny();++count;}
+        else if(status!="unavailable"||row.size()!=1)deny();
+    }
+    const auto& aligned=root.at("reference_aligned").value;
+    if(count==2){if(!std::holds_alternative<bool>(aligned)||overall!=(std::get<bool>(aligned)?"ready":"partial"))deny();}
+    else if(!std::holds_alternative<std::nullptr_t>(aligned)||overall!=(count==1?"partial":"unavailable"))deny();
+    return body;
+}
 Json OwnerClient::targets(){return call("targets-list",{});}
 Json OwnerClient::target_status(std::string target){require_id(target);auto v=call("target-status",{{"target_id",Json{target}}});if(string_field(v,"target_id")!=target)deny();return v;}
 Json OwnerClient::server_diagnostics(std::string target){require_id(target);return call("server-diagnostics",{{"target_id",Json{target}}});}

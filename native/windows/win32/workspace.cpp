@@ -12,7 +12,7 @@ namespace lfc::owner {
 namespace {
 constexpr UINT Finished=WM_APP+1;
 enum Id{Origin=100,Org,Event,Device,Proof,Target,Operation,Argument,Command,Connect,Run,Approve,Execute,SignOut,Revoke,Remember,Load,Forget,Output};
-constexpr std::array<const wchar_t*,14> choices={L"List registered targets",L"Target health / version",L"Server diagnostics",L"Server config preview (interval,timeout)",L"Server start preview",L"Server stop preview",L"Server restart preview",L"Application status",L"Application update preview (candidate SHA-256)",L"Database status",L"Database backup preview",L"Database restore preview (snapshot UUID)",L"Database migration preview (snapshot UUID)",L"Refresh owner session"};
+constexpr std::array<const wchar_t*,15> choices={L"List registered targets",L"Target health / version",L"Server diagnostics",L"Server config preview (interval,timeout)",L"Server start preview",L"Server stop preview",L"Server restart preview",L"Application status",L"Application update preview (candidate SHA-256)",L"Database status",L"Database backup preview",L"Database restore preview (snapshot UUID)",L"Database migration preview (snapshot UUID)",L"Refresh owner session",L"Ecosystem summary (read-only)"};
 std::wstring widen(std::string_view text){
     if(text.empty())return {};
     int size=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text.data(),static_cast<int>(text.size()),nullptr,0);
@@ -113,7 +113,7 @@ struct Workspace {
             case 7:value=owner->application_status(target);break;case 8:value=owner->application_preview(op,target,arg);break;
             case 9:value=owner->database_status(target);break;case 10:value=owner->database_preview(op,target,"backup",{});break;
             case 11:case 12:value=owner->database_preview(op,target,selection==11?"restore":"migrate",arg);break;
-            case 13:value=owner->status();break;default:throw std::invalid_argument("Select typed command");
+            case 13:value=owner->status();break;case 14:value=owner->summary_status();break;default:throw std::invalid_argument("Select typed command");
             }auto rendered=widen(encode_json(value));if(is_preview)pending_display=rendered;return rendered;});
     }
 };

@@ -18,6 +18,16 @@ int main(int argc,char** argv){
         CurlTransport connection(argv[1],argv[2]);OwnerClient client(connection,{argv[3],argv[4],argv[5]},read_proof(argv[6]));
         std::string mode=argv[7];client.enroll();client.open();
         if(mode=="deny"){return 3;}
+        if(mode=="summary"||mode=="summary-partial"){
+            auto result=client.summary_status();auto expected=mode=="summary"?"ready":"partial";
+            if(field(result,"status")!=expected)throw std::runtime_error("Summary status mismatch");
+            const auto& section=result.as<Object>().at("providers").as<Object>().at("LFC-Reg-System").as<Object>();
+            if(mode=="summary"){
+                const auto& finance=section.at("data").as<Object>().at("finance").as<Object>();
+                if(finance.at("captured_minor").as<std::int64_t>()!=1001||!finance.at("reconciled").as<bool>())throw std::runtime_error("Finance mismatch");
+            }else if(section.size()!=1||section.at("status").as<std::string>()!="unavailable")throw std::runtime_error("Stale data");
+            client.sign_out();std::cout<<"Windows owner summary "<<expected<<" passed\n";return 0;
+        }
         auto inventory=client.targets();auto server=target(inventory,"server"),app=target(inventory,"application"),db=target(inventory,"database");
         if(field(client.target_status(server),"status")!="ready")throw std::runtime_error("Server unavailable");
         client.server_diagnostics(server);client.server_config(server,200,2000);

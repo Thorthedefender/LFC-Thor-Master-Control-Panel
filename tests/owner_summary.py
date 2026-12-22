@@ -12,7 +12,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"src"))
 from lfc_owner.bootstrap import verified_foundation
 
-def run(candidate,staff_package,reg_package):
+def run(candidate,staff_package,reg_package,native=False):
     pinroot=ROOT/"src/lfc_owner/summary";pins=json.loads((pinroot/"provider-pins.json").read_text())
     for name,package,module in (("LFC-Staff-System",staff_package,"staff_system"),("LFC-Reg-System",reg_package,"reg_system")):
         pin=pins[name];assert sha256(package.read_bytes()).hexdigest()==pin["artifact_sha256"]
@@ -96,6 +96,12 @@ def run(candidate,staff_package,reg_package):
         local=root/"owner.json";local.write_text('{"schema_version":1,"profile":"test","log_level":"INFO"}')
         subprocess.run([sys.executable,str(ROOT/"scripts/build.py"),"--output-dir",str(root/"bin")],check=True,timeout=20)
         owner_package=next((root/"bin").glob("*.pyz"))
+        clients={}
+        if native:
+            for kind in ("windows","android"):
+                dest=root/kind
+                subprocess.run([sys.executable,str(ROOT/("scripts/build_"+kind+".py")),"--candidate",str(candidate),"--provider",str(owner_package),"--output-dir",str(dest),"--mode","portable"],check=True,timeout=120)
+                clients[kind]=next(dest.iterdir())
         args=[sys.executable,str(owner_package),"--foundation-candidate",str(candidate),"--config",str(local),"--test-tls-cert",str(cert),"--test-tls-key",str(key),"--test-summary-config",str(summary),"owner-fixture"]
         with subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,cwd=root) as proc:
             try:
@@ -117,6 +123,13 @@ def run(candidate,staff_package,reg_package):
                     status,report=read(c);assert status==200 and report["status"]=="ready" and report["reference_aligned"],report
                     r=report["providers"]["LFC-Reg-System"]["data"];assert r["finance"]["captured_minor"]==1001 and r["finance"]["reconciled"] and r["confirmed_orders"]==1
                     raw=json.dumps(report);assert attendee not in raw and order not in raw and payment not in raw and staff_token not in raw and reg_token not in raw
+                def check_clients(mode):
+                    if not native:return
+                    for name,artifact in clients.items():
+                        command=[str(artifact)] if name=="windows" else ["java","-cp",str(artifact),"lfc.owner.android.PortableMain"]
+                        result=subprocess.run([*command,f"https://127.0.0.1:{info['port']}",str(cert),org,event,new_id(),info["proof_files"][name],mode],check=True,capture_output=True,text=True,timeout=25)
+                        print(result.stdout.strip())
+                check_clients("summary")
                 assert call("android","summary-status",{"session":sessions["windows"]})[0]==403
                 assert call("windows","summary-status",{"session":sessions["windows"]},e=other)[0]==403
                 with LocalStore(StoreConfig(staff_root,"LFC-Staff-System","test")) as store:StaffRepository(store).transition(StaffScope(org,event),1,"closed")
@@ -124,7 +137,8 @@ def run(candidate,staff_package,reg_package):
                 # Stop one actual upstream; no stale financial fallback.
                 reg_server.shutdown();reg_server.server_close()
                 code,report=read();assert code==200 and report["status"]=="partial" and report["reference_aligned"] is None and report["providers"]["LFC-Reg-System"]=={"status":"unavailable"}
+                check_clients("summary-partial")
             finally:proc.terminate();assert proc.wait(timeout=10)==0
     print("Exact packaged owner + Staff/Reg actual TLS, paid synthetic aggregate, native scope, version alignment, outage-without-stale and privacy passed.")
 
-if __name__=="__main__":run(*(Path(p).absolute() for p in sys.argv[1:4]))
+if __name__=="__main__":run(*(Path(p).absolute() for p in sys.argv[1:4]),native="--native" in sys.argv[4:])

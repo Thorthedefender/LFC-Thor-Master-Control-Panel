@@ -60,6 +60,22 @@ public final class OwnerClient {
         catch(Exception ignored){}finally{proof=null;session=null;expiry=0;pending=null;}
         return confirmed;
     }
+    public Map<String,Object> summaryStatus()throws IOException{
+        Map<String,Object> row=call("summary-status",fields());String overall=text(row,"status");
+        if(!org.equals(text(row,"org_id"))||!event.equals(text(row,"event_id"))||!overall.matches("ready|partial|unavailable"))throw denied();
+        Map<String,Object> providers=object(row.get("providers"));if(providers.size()!=2)throw denied();int count=0;
+        for(String provider:new String[]{"LFC-Staff-System","LFC-Reg-System"}){
+            Map<String,Object> section=object(providers.get(provider));String status=text(section,"status");
+            if(status.equals("ready")){
+                Map<String,Object> data=object(section.get("data"));
+                if(section.size()!=2||!provider.equals(text(data,"provider"))||!org.equals(text(data,"org_id"))||!event.equals(text(data,"event_id")))throw denied();count++;
+            }else if(!status.equals("unavailable")||section.size()!=1)throw denied();
+        }
+        Object aligned=row.get("reference_aligned");
+        if(count==2){if(!(aligned instanceof Boolean)||!overall.equals((Boolean)aligned?"ready":"partial"))throw denied();}
+        else if(aligned!=null||!overall.equals(count==1?"partial":"unavailable"))throw denied();
+        return row;
+    }
     public Map<String,Object> targets()throws IOException{return call("targets-list",fields());}
     public Map<String,Object> targetStatus(String target)throws IOException{
         Map<String,Object> row=call("target-status",fields("target_id",OwnerTransport.id(target)));
