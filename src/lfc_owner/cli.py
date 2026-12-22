@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import signal
 import sys
+from contextlib import nullcontext
 
 from . import SERVICE
 from .bootstrap import verified_foundation
@@ -16,7 +17,7 @@ def main():
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--test-tls-cert", type=Path)
     parser.add_argument("--test-tls-key", type=Path)
-    parser.add_argument("command", choices=("doctor", "serve"))
+    parser.add_argument("command", choices=("doctor", "serve", "owner-fixture"))
     args = parser.parse_args()
     if not 0 <= args.port <= 65535:
         parser.error("Port outside local range.")
@@ -37,9 +38,11 @@ def main():
                 if config.profile != "test" or args.test_tls_cert is None or args.test_tls_key is None:
                     raise ValueError("Explicit test profile and test certificate/key required.")
                 policy = TlsServerPolicy(args.test_tls_cert.absolute(), args.test_tls_key.absolute())
-                with LocalServer(args.port, runtime, policy) as server:
+                from .identity.fixture import owner_fixture
+                fixture=owner_fixture(config) if args.command=="owner-fixture" else nullcontext((None,{}))
+                with fixture as (owner,metadata), LocalServer(args.port, runtime, policy,owner=owner) as server:
                     print(json.dumps({"service": SERVICE, "host": "127.0.0.1", "port": server.server_port,
-                                      "transport": "https", "profile": "test"}), flush=True)
+                                      "transport": "https", "profile": "test", **metadata}), flush=True)
                     def stop(_signum, _frame):
                         raise KeyboardInterrupt
                     signal.signal(signal.SIGTERM, stop)

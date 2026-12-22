@@ -1,0 +1,59 @@
+"""Actual loopback native owner fixture, scoped device and session isolation, no action authority."""
+from pathlib import Path
+import json,os,select,subprocess,sys,tempfile,ssl,urllib.request,urllib.error,uuid
+
+ROOT=Path(__file__).resolve().parents[1]
+def id():return str(uuid.uuid4())
+def run(candidate):
+    with tempfile.TemporaryDirectory(prefix="lfc-owner-identity-") as temp:
+        root=Path(temp);cert,key=root/"cert.pem",root/"key.pem";config=root/"config.json";config.write_text('{"schema_version":1,"profile":"test","log_level":"INFO"}')
+        subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-sha256","-nodes","-keyout",str(key),"-out",str(cert),"-days","1","-subj","/CN=lfc-owner-native","-addext","subjectAltName=IP:127.0.0.1","-addext","basicConstraints=critical,CA:TRUE"],check=True,capture_output=True,timeout=20)
+        key.chmod(0o600)
+        env=os.environ.copy();env["PYTHONPATH"]=str(ROOT/"src");env["PYTHONDONTWRITEBYTECODE"]="1"
+        subprocess.run([sys.executable,str(ROOT/"scripts/build.py"),"--output-dir",str(root/"artifact")],check=True,timeout=15)
+        package=next((root/"artifact").glob("*.pyz"))
+        env.pop("PYTHONPATH")
+        args=[sys.executable,str(package),"--foundation-candidate",str(candidate),"--config",str(config),"--test-tls-cert",str(cert),"--test-tls-key",str(key),"owner-fixture"]
+        with subprocess.Popen(args,env=env,cwd=root,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True) as proc:
+            try:
+                assert select.select([proc.stdout],[],[],5)[0]
+                info=json.loads(proc.stdout.readline());assert info["mode"]=="test-only" and info["host"]=="127.0.0.1"
+                org,event=info["org_id"],info["event_id"];win,android=(Path(info["proof_files"][v]) for v in ("windows","android"))
+                assert win.stat().st_mode&0o077==android.stat().st_mode&0o077==0
+                proofs={"windows":win.read_text(),"android":android.read_text()};devices={"windows":id(),"android":id()}
+                origin=f"https://127.0.0.1:{info['port']}"
+                url=urllib.request.build_opener(urllib.request.ProxyHandler({}),urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile=str(cert))))
+                def call(client,command,body=None,proof=None,device=None,other_event=None):
+                    path=f"/owner/v1/{client}/orgs/{org}/events/{other_event or event}/devices/{device or devices.get(client,devices['windows'])}/{command}"
+                    request=urllib.request.Request(origin+path,data=json.dumps(body or {},sort_keys=True,separators=(",",":")).encode(),headers={"Authorization":"Bearer "+(proof or proofs.get(client,proofs["windows"])),"Content-Type":"application/json"})
+                    try:
+                        with url.open(request,timeout=3) as r:return r.status,json.load(r)
+                    except urllib.error.HTTPError as error:return error.code,json.load(error)
+                assert call("windows","session-open")[0]==403
+                assert call("windows","enroll",proof=proofs["android"])[0]==403
+                assert call("windows","enroll",other_event=id())[0]==403
+                assert call("windows","enroll",{"role":"owner"})[0]==400
+                assert call("windows","enroll")== (200,{"state":"enrolled"})
+                assert call("android","enroll",device=devices["windows"])[0]==403
+                assert call("android","enroll")==(200,{"state":"enrolled"})
+                w=call("windows","session-open");a=call("android","session-open");assert w[0]==a[0]==200
+                ws=w[1]["session"];asess=a[1]["session"]
+                assert ws!=asess
+                assert call("windows","session-status",{"session":asess})[0]==403
+                assert call("android","session-status",{"session":ws})[0]==403
+                assert call("windows","session-status",{"session":ws},device=devices["android"])[0]==403
+                state=call("windows","session-status",{"session":ws});assert state[0]==200 and state[1]["owner_mfa"] and not state[1]["owner_operations_enabled"]
+                evidence=call("windows","step-up",{"session":ws});assert evidence[0]==200 and evidence[1]["state"]=="fresh" and not evidence[1]["owner_operations_enabled"]
+                assert call("windows","execute",{"session":ws})[0]==404
+                assert call("windows","revoke",{"session":ws})==(200,{"state":"revoked"})
+                assert call("windows","session-status",{"session":ws})[0]==403
+                assert call("windows","enroll")[0]==403
+                assert call("android","session-status",{"session":asess})[0]==200
+                assert call("android","session-close",{"session":asess})==(200,{"state":"closed"})
+                assert call("android","session-status",{"session":asess})[0]==403
+            finally:
+                proc.terminate();assert proc.wait(timeout=5)==0
+                assert not win.exists() and not android.exists()
+        print("Actual native owner Windows/Android test fixture, isolated MFA, device/session lifecycle, scope and management denial passed.")
+
+if __name__=="__main__":run(Path(sys.argv[1]).absolute())
