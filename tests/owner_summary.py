@@ -106,7 +106,9 @@ def run(candidate,staff_package,reg_package,native=False):
         with subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,cwd=root) as proc:
             try:
                 assert select.select([proc.stdout],[],[],10)[0]
-                info=json.loads(proc.stdout.readline());assert (info["org_id"],info["event_id"])==(org,event)
+                line=proc.stdout.readline()
+                if not line:raise RuntimeError("Owner fixture startup failed")
+                info=json.loads(line);assert (info["org_id"],info["event_id"])==(org,event)
                 opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),urllib.request.HTTPSHandler(context=ssl.create_default_context(cafile=str(cert))))
                 proofs={c:Path(path).read_text() for c,path in info["proof_files"].items()};devices={c:new_id() for c in proofs}
                 def call(c,cmd,body=None,e=event):
@@ -138,7 +140,8 @@ def run(candidate,staff_package,reg_package,native=False):
                 reg_server.shutdown();reg_server.server_close()
                 code,report=read();assert code==200 and report["status"]=="partial" and report["reference_aligned"] is None and report["providers"]["LFC-Reg-System"]=={"status":"unavailable"}
                 check_clients("summary-partial")
-            finally:proc.terminate();assert proc.wait(timeout=10)==0
+            finally:
+                if proc.poll() is None:proc.terminate();assert proc.wait(timeout=10)==0
     print("Exact packaged owner + Staff/Reg actual TLS, paid synthetic aggregate, native scope, version alignment, outage-without-stale and privacy passed.")
 
 if __name__=="__main__":run(*(Path(p).absolute() for p in sys.argv[1:4]),native="--native" in sys.argv[4:])
