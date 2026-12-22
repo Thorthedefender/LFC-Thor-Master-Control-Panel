@@ -5,10 +5,13 @@ from http.server import HTTPServer, BaseHTTPRequestHandler
 from threading import Thread
 import json,re,signal,sys,secrets
 
-package,cohort,root,cert,key,org,event=sys.argv[1:]
+package,cohort,root,cert,key,org,event,*chosen=sys.argv[1:]
+if chosen not in ([],["arm313"]):raise ValueError("Unknown synthetic status fixture lane")
+arm=bool(chosen)
 package,cohort,root,cert,key=map(Path,(package,cohort,root,cert,key))
-if sha256(package.read_bytes()).hexdigest()!="956b5e4409ee25494e827b7729526bef802beb671fb374ea299e52bcc7920f28":
-    raise ValueError("Exact reviewed Foundation dev.25 provider required")
+expected_provider="93450d56e43dcf5a59f3ff05bf5c90db0d229508bc778104de2adf8b77b1fac7" if arm else "956b5e4409ee25494e827b7729526bef802beb671fb374ea299e52bcc7920f28"
+if sha256(package.read_bytes()).hexdigest()!=expected_provider:
+    raise ValueError("Exact reviewed Foundation provider required")
 sys.path.insert(0,str(package))
 from lfc_foundation.config import Config
 from lfc_foundation.security import SecretValue,TlsServerPolicy,TlsClientPolicy
@@ -18,12 +21,12 @@ from lfc_foundation.ecosystem.manifest import verify_release,verify_compatibilit
 from lfc_foundation.ecosystem.transport import FixedTlsSource
 from lfc_foundation.ecosystem.status_server import TestStatusServer
 
-channel,platform="development-test","linux-x86_64-cpython312"
+channel,platform="development-test",("linux-armv7-cpython313" if arm else "linux-x86_64-cpython312")
 public=(cohort/"test-public-key.bin").read_bytes()
-if sha256(public).hexdigest()!="8cc9189773d3733e9bdc751f41d4ad27eb08e0e8311f624b17e7bc23085389fd":
+if sha256(public).hexdigest()!=("51927a69ead5eef40208f57fad194934bd6cc153dea19f508519555f1eef0cd9" if arm else "8cc9189773d3733e9bdc751f41d4ad27eb08e0e8311f624b17e7bc23085389fd"):
     raise ValueError("Exact delivered disposable test trust required")
 manifest=(cohort/"manifest.json").read_bytes()
-if sha256(manifest).hexdigest()!="d97415c4ce28586700a0366c3aff643d43832e1ef522966e01c5ebb116720b68":
+if sha256(manifest).hexdigest()!=("9d366d3c7cbf936f911df7f13d87bbd30f6b33fee73ff2a1321d1b2d8eefd790" if arm else "d97415c4ce28586700a0366c3aff643d43832e1ef522966e01c5ebb116720b68"):
     raise ValueError("Exact delivered cohort required")
 data=verify_release(manifest,(cohort/"manifest.ed25519").read_bytes(),public,channel=channel,host_platform=platform,known_good=True)
 verify_compatibility((cohort/"compatibility.json").read_bytes(),data);verify_artifacts(cohort,data)
@@ -64,7 +67,7 @@ with Server(("127.0.0.1",0),Handler) as source_server:
         if updater.poll_once()!="activated":raise RuntimeError("Actual cohort test activation failed")
         proof=SecretValue(secrets.token_urlsafe(32).encode());write_new(root/"host-read-proof.txt",proof.reveal_bytes())
         with TestStatusServer(updater,proof,tls,org,event,profile="test") as server:
-            print(json.dumps({"origin":f"https://127.0.0.1:{server.server_port}","release_id":data["release_id"]}),flush=True)
+            print(json.dumps({"origin":f"https://127.0.0.1:{server.server_port}","release_id":data["release_id"],"host_platform":platform}),flush=True)
             def stop(*args):raise KeyboardInterrupt
             signal.signal(signal.SIGTERM,stop)
             try:server.serve_forever(poll_interval=.1)

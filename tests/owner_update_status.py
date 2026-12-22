@@ -35,13 +35,13 @@ def test_renderers(root,org,event):
             if wanted is None:assert result.returncode==2 and not result.stdout,(wanted,result.stdout,result.stderr)
             else:assert result.returncode==0 and wanted in result.stdout,(wanted,result.stdout,result.stderr)
 
-def run(candidate,updater,native=False):
+def run(candidate,updater,native=False,arm=False):
     with tempfile.TemporaryDirectory(prefix="lfc-owner-update-status-") as temp:
         root=Path(temp);cert,key=root/"cert.pem",root/"key.pem"
         subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-sha256","-nodes","-keyout",str(key),"-out",str(cert),"-days","1","-subj","/CN=lfc-owner-update-status","-addext","subjectAltName=IP:127.0.0.1","-addext","basicConstraints=critical,CA:TRUE"],check=True,capture_output=True,timeout=20)
         key.chmod(0o600)
         org,event=uid(),uid()
-        helper=[sys.executable,str(ROOT/"tests/update_provider_fixture.py"),str(updater),str(candidate),str(root),str(cert),str(key),org,event]
+        helper=[sys.executable,str(ROOT/"tests/update_provider_fixture.py"),str(updater),str(candidate),str(root),str(cert),str(key),org,event]+(["arm313"] if arm else [])
         with subprocess.Popen(helper,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True) as host:
             try:
                 assert select.select([host.stdout],[],[],45)[0],"host startup deadline"
@@ -83,7 +83,8 @@ def run(candidate,updater,native=False):
                             assert result[0]==200,result
                             report=result[1]["update"];assert report["status"]=="available" and report["journal_result"]=="activated"
                             assert report["current"]["release_id"]==info["release_id"]
-                            assert report["current"]["components"]["owner-service"]=="0.1.0-dev.9"
+                            assert report["host_platform"]==("linux-armv7-cpython313" if arm else "linux-x86_64-cpython312")
+                            assert report["current"]["components"]["owner-service"]==("0.1.0-dev.11" if arm else "0.1.0-dev.9")
                             assert report["live_health_verified"] is False
                             assert str(root) not in json.dumps(result) and (root/"host-read-proof.txt").read_text() not in json.dumps(result)
                         assert call("windows","update-status",{"session":sessions["android"]})[0]==403
@@ -111,4 +112,4 @@ def run(candidate,updater,native=False):
             finally:
                 if host.poll() is None:host.terminate();host.wait(timeout=12)
     print("Actual Foundation signed cohort update status, two exclusive native owner sessions, exact scope, no stale or private data, outage denial passed.")
-if __name__=="__main__":run(Path(sys.argv[1]).absolute(),Path(sys.argv[2]).absolute(),native="--native" in sys.argv[3:])
+if __name__=="__main__":run(Path(sys.argv[1]).absolute(),Path(sys.argv[2]).absolute(),native="--native" in sys.argv[3:],arm="--arm313" in sys.argv[3:])

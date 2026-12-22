@@ -19,6 +19,8 @@ def run(candidate):
         class Cases(unittest.TestCase):
             def test_valid_and_empty_busy_snapshot(self):
                 self.assertEqual(validate(base),base)
+                arm=deepcopy(base);arm["update"]["host_platform"]="linux-armv7-cpython313"
+                self.assertEqual(validate(arm),arm)
                 busy=deepcopy(base);busy["update"].update(status="busy",channel=None,host_platform=None,current=None,
                         pending=None,highwater=None,blocked=None,journal_result=None)
                 self.assertEqual(validate(busy),busy)
@@ -31,7 +33,7 @@ def run(candidate):
                 ):
                     with self.subTest(change=change),self.assertRaises(ValueError):validate(base|change)
                 for change in (
-                    {"status":"unavailable"},{"live_health_verified":True},{"channel":"production"},
+                    {"status":"unavailable"},{"live_health_verified":True},{"channel":"production"},{"host_platform":"linux-armv6-cpython313"},{"host_platform":"linux-armv7-cpython314"},
                     {"current":current|{"path":"/private"}},{"highwater":0},{"blocked":True},
                     {"current":current|{"components":current["components"]|{"owner-service":"/private"}}},
                     {"pending":current},{"journal_result":"SYNTHETIC-PRIVATE"},
