@@ -27,6 +27,15 @@ Json OwnerClient::call(std::string_view command,Object fields,bool protected_cal
     try{auto raw=transport_.post(route,request,proof_);wipe(request);return parse_json(raw);}
     catch(...){wipe(request);throw;}
 }
+void OwnerClient::attach_recovery(OperationJournal* journal){
+    if(!active()||pending_)deny();
+    journal_required_=true;journal_ready_=false;journal_=journal;
+    if(journal_)try{pending_=journal_->read();journal_ready_=true;}catch(...){/* Preserve unreadable journal; read-only. */}
+}
+std::string OwnerClient::pending_summary()const{
+    if(!recovery_available())return "Operation recovery unavailable; read-only.";
+    return pending_?pending_->summary+"\nRecovery state: "+pending_->state:std::string{};
+}
 Json OwnerClient::enroll(){auto result=call("enroll",{},false);if(string_field(result,"state")!="enrolled")deny();return result;}
 void OwnerClient::validate_session(const Json& body){
     auto& obj=body.as<Object>();
@@ -37,7 +46,7 @@ void OwnerClient::validate_session(const Json& body){
     expiry_=limit;
 }
 Json OwnerClient::open(){
-    wipe(session_);pending_.reset();expiry_=0;
+    wipe(session_);pending_.reset();expiry_=0;if(journal_required_)journal_ready_=false;
     auto body=call("session-open",{},false);
     session_=string_field(body,"session");expiry_=body.as<Object>().at("expires_at_epoch").as<std::int64_t>();
     if(session_.size()!=43||!valid_proof(session_)||expiry_<=now()||expiry_>now()+300){wipe(session_);expiry_=0;deny();}
@@ -94,7 +103,13 @@ Json OwnerClient::preview(Lane lane,std::string operation,std::string target,Obj
     if(lane==Lane::database){auto& plan=obj.at("plan").as<Object>();if(plan.at("kind").as<std::string>()!=fields.at("kind").as<std::string>()||encode_json(plan.at("snapshot_id"))!=encode_json(fields.at("snapshot_id")))deny();}
     auto generation=lane==Lane::server?obj.at("before_generation").as<std::int64_t>():-1;
     if(lane==Lane::server&&generation<0)deny();
-    pending_=Pending{lane,operation,target,digest,state,generation};
+    auto actor=string_field(body,"actor_id");require_id(actor);
+    auto action=lane==Lane::server?obj.at("action").as<std::string>():lane==Lane::application?"Update "+obj.at("candidate_sha256").as<std::string>():
+        "Database "+obj.at("plan").as<Object>().at("kind").as<std::string>()+" snapshot "+encode_json(obj.at("plan").as<Object>().at("snapshot_id"));
+    auto summary="Test operation: "+action+"\nTarget: "+target+"\nOperation: "+operation+"\nDigest: "+digest+
+        "\nPreview expiry: "+std::to_string(obj.at("expires_at_epoch").as<std::int64_t>())+
+        (generation>=0?"\nObserved generation: "+std::to_string(generation):"");
+    pending_=Pending{lane,operation,target,digest,state,actor,summary,generation};
     return body;
 }
 Json OwnerClient::server_preview(std::string op,std::string target,std::string action){
@@ -110,19 +125,22 @@ Json OwnerClient::database_preview(std::string op,std::string target,std::string
     return preview(Lane::database,op,target,{{"kind",Json{kind}},{"snapshot_id",snapshot?Json{*snapshot}:Json{nullptr}}});
 }
 Json OwnerClient::transition(std::string_view command){
-    if(!pending_)deny();
+    if(!active()||!pending_||!recovery_available())deny();
     auto& p=*pending_;
     if(command=="approve"&&p.state!="previewed"&&p.state!="approval-uncertain")deny();
     if(command=="execute"&&p.state!="approved"&&p.state!="uncertain"&&p.state!="completed"&&p.state!="failed"&&p.state!="unknown")deny();
+    const auto uncertain=command=="execute"?"uncertain":"approval-uncertain";
+    if(journal_required_){p.state=uncertain;try{journal_->save(p);}catch(...){journal_ready_=false;throw;}}
     try{
         auto body=call(lane_name(p.lane)+"-"+std::string(command),{{"operation_id",Json{p.operation}},{"digest",Json{p.digest}}});
         auto state=string_field(body,"state");
-        if(string_field(body,"operation_id")!=p.operation||string_field(body,"target_id")!=p.target||string_field(body,"digest")!=p.digest||
+        if(string_field(body,"operation_id")!=p.operation||string_field(body,"target_id")!=p.target||string_field(body,"digest")!=p.digest||string_field(body,"actor_id")!=p.actor||
             string_field(body,"client")!="windows"||string_field(body,"device_id")!=scope_.device||string_field(body,"org_id")!=scope_.org||
             string_field(body,"event_id")!=scope_.event)deny();
         if(command=="approve"?state!="approved":(state!="completed"&&state!="failed"&&state!="unknown"))deny();
         if(p.lane==Lane::server){const auto& fields=body.as<Object>();if(fields.at("before_generation").as<std::int64_t>()!=p.before_generation)deny();
             if(command=="execute"&&state!="unknown"&&fields.at("after_generation").as<std::int64_t>()<p.before_generation)deny();}
+        if(journal_required_){auto result=p;result.state=state;try{journal_->save(result);}catch(...){journal_ready_=false;throw;}}
         p.state=state;return body;
     }catch(...){p.state=command=="execute"?"uncertain":"approval-uncertain";throw;}
 }

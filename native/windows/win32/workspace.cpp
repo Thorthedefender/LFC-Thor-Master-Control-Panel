@@ -4,6 +4,7 @@
 #include <set>
 #include <objbase.h>
 #include "vault.hpp"
+#include "operation_vault.hpp"
 #include "../api/client.hpp"
 #include "fixture_update_config.hpp"
 #include <memory>
@@ -29,7 +30,7 @@ std::string narrow(std::wstring_view text){
 }
 struct Workspace {
     HWND window=nullptr;HINSTANCE instance=nullptr;std::array<HWND,21> controls{};
-    std::unique_ptr<Transport> transport;std::shared_ptr<bench::BenchTls> bench_session;std::unique_ptr<OwnerClient> owner;Scope connected_scope;
+    std::unique_ptr<Transport> transport;std::shared_ptr<bench::BenchTls> bench_session;std::unique_ptr<OwnerClient> owner;std::unique_ptr<OperationJournal> recovery;Scope connected_scope;
     struct TargetChoice{std::string id,kind,name;};
     std::vector<TargetChoice> targets;std::vector<std::string> rendered_ids;bool expired_displayed=false;
     std::thread worker;bool busy=false,closing=false;std::wstring pending_display;
@@ -111,9 +112,9 @@ struct Workspace {
     }
     void finish(LPARAM result){
         std::unique_ptr<std::wstring> text(reinterpret_cast<std::wstring*>(result));if(worker.joinable())worker.join();busy=false;buttons();render_targets();
-        if(bench_session&&!profile_active()){pending_display.clear();owner.reset();transport.reset();targets.clear();render_targets();buttons();show(L"Signed test profile expired. Import a fresh profile.");}
+        if(bench_session&&!profile_active()){pending_display.clear();owner.reset();recovery.reset();transport.reset();targets.clear();render_targets();buttons();show(L"Signed test profile expired. Import a fresh profile.");}
         else if(text)show(*text);
-        if(closing){if(owner){start([this]{owner->sign_out();owner.reset();transport.reset();return L"Signed out.";});}else DestroyWindow(window);}
+        if(closing){if(owner){start([this]{owner->sign_out();owner.reset();recovery.reset();transport.reset();return L"Signed out.";});}else DestroyWindow(window);}
     }
     void do_command(Id id){
         if(busy)return;
@@ -138,13 +139,17 @@ struct Workspace {
         if(id==Connect){
             pending_display.clear();auto s=scope();auto origin=input(Origin);auto proof=input(Proof);SetWindowTextW(get(Proof),L"");bool load=!bench_session&&checked(Load),save=!bench_session&&checked(Remember);auto profile=bench_session;
             start([this,s,origin,proof=std::move(proof),load,save,profile]()mutable{
-                if(owner){owner->sign_out();owner.reset();transport.reset();}targets.clear();
+                if(owner){owner->sign_out();owner.reset();recovery.reset();transport.reset();}targets.clear();
                 if(load){wipe(proof);proof=load_test_proof(s);}
                 std::unique_ptr<Transport> connection;
                 if(profile)connection=std::make_unique<BenchTransport>(profile);else connection=std::make_unique<WinHttpTransport>(origin);
                 auto user=std::make_unique<OwnerClient>(*connection,s,proof);
-                try{user->enroll();auto status=user->open();load_targets(user->targets());if(save)save_test_proof(s,proof);wipe(proof);transport=std::move(connection);owner=std::move(user);connected_scope=s;return widen(encode_json(status));}
-                catch(...){user->sign_out();wipe(proof);throw;}
+                try{user->enroll();auto status=user->open();
+                    try{recovery=owner_operation_vault(s,profile?profile->profile().fingerprint:origin);}catch(...){recovery.reset();}
+                    user->attach_recovery(recovery.get());
+                    pending_display=widen(user->pending_summary());
+                    load_targets(user->targets());if(save)save_test_proof(s,proof);wipe(proof);transport=std::move(connection);owner=std::move(user);connected_scope=s;return widen(encode_json(status))+L"\r\n"+pending_display;}
+                catch(...){user->sign_out();recovery.reset();wipe(proof);throw;}
             });return;
         }
         if(id==Forget){auto s=scope();start([s]{forget_test_proof(s);return L"Saved test proof removed.";});return;}
@@ -152,13 +157,15 @@ struct Workspace {
             if(owner&&owner->pending_blocks_new()&&MessageBoxW(window,L"An approved or uncertain operation still needs reconciliation. Keep its stable operation UUID. Really leave this session?",L"Unresolved operation",MB_YESNO|MB_ICONWARNING)!=IDYES)return;
             SetWindowTextW(get(Proof),L"");pending_display.clear();
             if(id==Revoke&&MessageBoxW(window,L"Revoke this synthetic owner device?",L"Confirm test revoke",MB_YESNO|MB_ICONWARNING)!=IDYES)return;
-            start([this,id]{if(owner){owner->sign_out(id==Revoke);owner.reset();transport.reset();if(id==Revoke&&!bench_session)forget_test_proof(connected_scope);}targets.clear();return L"Local session cleared. A disconnected revoke is not confirmation of server revocation.";});return;
+            start([this,id]{if(owner){owner->sign_out(id==Revoke);owner.reset();recovery.reset();transport.reset();if(id==Revoke&&!bench_session)forget_test_proof(connected_scope);}targets.clear();return L"Local session cleared. A disconnected revoke is not confirmation of server revocation.";});return;
         }
         if(id==Approve||id==Execute){
             if(pending_display.empty()){show(L"Select and preview an exact typed operation first.");return;}
             auto question=(id==Approve?std::wstring(L"Approve the exact test operation below?\r\n"):std::wstring(L"Execute or reconcile this exact approved test operation?\r\n"))+pending_display;
             if(MessageBoxW(window,question.c_str(),L"Separate owner decision",MB_YESNO|MB_ICONQUESTION)!=IDYES)return;
-            start([this,id]{if(!owner)throw std::runtime_error("Sign in required");if(id==Approve)owner->step_up();return widen(encode_json(id==Approve?owner->approve():owner->execute()));});return;
+            start([this,id]{if(!owner)throw std::runtime_error("Sign in required");if(id==Approve)owner->step_up();
+                try{auto result=id==Approve?owner->approve():owner->execute();pending_display=widen(owner->pending_summary());return widen(encode_json(result));}
+                catch(...){pending_display=widen(owner->pending_summary());throw;}});return;
         }
         if(id!=Run)return;
         int selection=static_cast<int>(SendMessageW(get(Command),CB_GETCURSEL,0,0));auto target=selected_target(),op=input(Operation),arg=input(Argument);
@@ -186,12 +193,12 @@ LRESULT CALLBACK window_proc(HWND hwnd,UINT message,WPARAM wparam,LPARAM lparam)
         if(!w)return DefWindowProcW(hwnd,message,wparam,lparam);
         switch(message){
         case WM_CREATE:w->layout();SetTimer(hwnd,1,500,nullptr);return 0;
-        case WM_TIMER:if(!w->busy&&w->bench_session&&!w->profile_active()&&!w->expired_displayed){w->expired_displayed=true;w->pending_display.clear();w->owner.reset();w->transport.reset();w->targets.clear();w->render_targets();SetWindowTextW(w->get(Proof),L"");w->buttons();w->show(L"Signed owner test profile expired. Import a fresh profile.");}return 0;
+        case WM_TIMER:if(!w->busy&&w->bench_session&&!w->profile_active()&&!w->expired_displayed){w->expired_displayed=true;w->pending_display.clear();w->owner.reset();w->recovery.reset();w->transport.reset();w->targets.clear();w->render_targets();SetWindowTextW(w->get(Proof),L"");w->buttons();w->show(L"Signed owner test profile expired. Import a fresh profile.");}return 0;
         case WM_COMMAND:if(HIWORD(wparam)==BN_CLICKED)w->do_command(static_cast<Id>(LOWORD(wparam)));return 0;
         case Finished:w->finish(lparam);return 0;
         case WM_SIZE:if(w->get(Output)&&wparam!=SIZE_MINIMIZED)MoveWindow(w->get(Output),12,384,std::max(250,static_cast<int>(LOWORD(lparam))-24),std::max(80,static_cast<int>(HIWORD(lparam))-398),TRUE);return 0;
         case WM_GETMINMAXINFO:{auto* mm=reinterpret_cast<MINMAXINFO*>(lparam);mm->ptMinTrackSize={905,640};return 0;}
-        case WM_CLOSE:w->closing=true;if(!w->busy){if(w->owner)w->start([w]{w->owner->sign_out();w->owner.reset();w->transport.reset();return L"Signed out";});else DestroyWindow(hwnd);}return 0;
+        case WM_CLOSE:w->closing=true;if(!w->busy){if(w->owner)w->start([w]{w->owner->sign_out();w->owner.reset();w->recovery.reset();w->transport.reset();return L"Signed out";});else DestroyWindow(hwnd);}return 0;
         case WM_DESTROY:KillTimer(hwnd,1);PostQuitMessage(0);return 0;
         }
     }catch(...){if(w&&w->get(Output))w->show(L"Invalid fixture input or unavailable control.");if(message==WM_CREATE)return -1;}

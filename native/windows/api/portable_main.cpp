@@ -1,4 +1,5 @@
 #include "client.hpp"
+#include "operation_journal.hpp"
 #include "update_status.hpp"
 #include <fstream>
 #include <iostream>
@@ -12,6 +13,21 @@ std::string target(const Json& j,const std::string& type){
     for(auto& row:j.as<Object>().at("targets").as<Array>())if(field(row,"kind")==type)return field(row,"target_id");
     throw std::runtime_error("Target unavailable");
 }
+struct MemoryJournal final:OperationJournal{
+    Scope scope;std::string raw;bool fail=false;
+    explicit MemoryJournal(Scope s):scope(std::move(s)){}
+    std::optional<Pending> read()override{if(raw.empty())return {};return decode_record(raw,scope,"test-ca");}
+    void save(const Pending& p)override{if(fail)throw std::runtime_error("Unwritable journal");raw=encode_record(p,scope,"test-ca");}
+};
+struct Interrupted final:Transport{
+    Transport& underlying;bool lose=false;unsigned mutations=0;explicit Interrupted(Transport& t):underlying(t){}
+    std::string post(std::string_view path,std::string_view body,std::string_view proof)override{
+        if(path.ends_with("-approve")||path.ends_with("-execute"))++mutations;
+        auto response=underlying.post(path,body,proof);
+        if(lose&&path.ends_with("server-execute")){lose=false;throw std::runtime_error("Lost acknowledgement");}
+        return response;
+    }
+};
 void state(const Json& body,const std::string& wanted){if(field(body,"state")!=wanted)throw std::runtime_error("Unexpected receipt state");}
 }
 int main(int argc,char** argv){
@@ -40,6 +56,36 @@ int main(int argc,char** argv){
                 if(finance.at("captured_minor").as<std::int64_t>()!=1001||!finance.at("reconciled").as<bool>())throw std::runtime_error("Finance mismatch");
             }else if(section.size()!=1||section.at("status").as<std::string>()!="unavailable")throw std::runtime_error("Stale data");
             client.sign_out();std::cout<<"Windows owner summary "<<expected<<" passed\n";return 0;
+        }
+        if(mode=="recovery"){
+            Scope scope{argv[3],argv[4],argv[5]};MemoryJournal journal(scope);Interrupted transport(connection);
+            const auto op="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+            {OwnerClient first(transport,scope,read_proof(argv[6]));first.enroll();first.open();first.attach_recovery(&journal);
+             auto server=target(first.targets(),"server");first.step_up();first.server_preview(op,server,"restart");
+             state(first.approve(),"approved");transport.lose=true;bool lost=false;
+             try{first.execute();}catch(...){lost=true;}
+             if(!lost||!first.pending_blocks_new()||journal.read()->state!="uncertain")throw std::runtime_error("Recovery not durable");
+             first.sign_out();}
+            {OwnerClient second(transport,scope,read_proof(argv[6]));second.enroll();second.open();second.attach_recovery(&journal);
+             if(!second.can_execute()||!second.pending_blocks_new()||second.pending_summary().find(op)==std::string::npos)throw std::runtime_error("Recovery mismatch");
+             auto receipt=second.execute();state(receipt,"completed");if(encode_json(receipt)!=encode_json(second.execute()))throw std::runtime_error("Recovery replay mismatch");
+             if(journal.read()->state!="completed")throw std::runtime_error("Terminal recovery mismatch");
+             second.sign_out();}
+            auto original=journal.raw;bool denied=false;try{auto wrong=scope;wrong.device="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";decode_record(original,wrong,"test-ca");}catch(...){denied=true;}
+            if(!denied)throw std::runtime_error("Wrong device recovery");
+            denied=false;try{decode_record(original,scope,"other-ca");}catch(...){denied=true;}
+            if(!denied)throw std::runtime_error("Wrong trust recovery");
+            {OwnerClient fourth(transport,scope,read_proof(argv[6]));fourth.enroll();fourth.open();fourth.attach_recovery(&journal);
+             fourth.server_preview("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",target(fourth.targets(),"server"),"restart");
+             journal.fail=true;auto before=transport.mutations;denied=false;
+             try{fourth.approve();}catch(...){denied=true;}
+             if(!denied||fourth.recovery_available()||transport.mutations!=before||journal.raw!=original)throw std::runtime_error("Unwritable journal sent approval");
+             fourth.sign_out();journal.fail=false;}
+            journal.raw="corrupted";
+            {OwnerClient third(transport,scope,read_proof(argv[6]));third.enroll();third.open();third.attach_recovery(&journal);
+             if(third.recovery_available()||third.can_execute()||!third.pending_blocks_new())throw std::runtime_error("Corrupt journal accepted");
+             third.targets();third.sign_out();}
+            std::cout<<"Owner Windows portable recovery passed\n";return 0;
         }
         auto inventory=client.targets();auto server=target(inventory,"server"),app=target(inventory,"application"),db=target(inventory,"database");
         if(field(client.target_status(server),"status")!="ready")throw std::runtime_error("Server unavailable");

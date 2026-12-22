@@ -29,9 +29,9 @@ def build(candidate,provider,out,mode,compiler=None,update_fixture=None,curl=Non
     obj=json.loads(contract)
     if obj["version"]!=pin["contract_version"] or obj["client_audiences"]["windows"]!=pin["audience"] or obj["profile"]!="test" or obj["owner_operations_enabled"]:raise ValueError("Owner contract mismatch")
     out=out.absolute();out.mkdir(parents=True,exist_ok=True)
-    artifact=out/("lfc-owner-windows-0.1.0-dev.7.exe" if mode=="windows" else "lfc-owner-windows-portable-0.1.0-dev.7")
+    artifact=out/("lfc-owner-windows-0.1.0-dev.8.exe" if mode=="windows" else "lfc-owner-windows-portable-0.1.0-dev.8")
     if artifact.exists():raise ValueError("Empty build destination required")
-    common=["api/client.cpp","api/json.cpp","api/transport_common.cpp","api/update_status.cpp"]
+    common=["api/client.cpp","api/operation_journal.cpp","api/json.cpp","api/transport_common.cpp","api/update_status.cpp"]
     native=ROOT/"native/windows"
     flags=["-std=c++20","-Wall","-Wextra","-Werror","-O2","-ffile-prefix-map="+str(ROOT)+"=."]
     if mode=="windows":
@@ -41,7 +41,7 @@ def build(candidate,provider,out,mode,compiler=None,update_fixture=None,curl=Non
         tool=json.loads((ROOT/"config/windows-cross-toolchain.json").read_text())
         version=subprocess.check_output([compiler,"--version"],text=True)
         if tool["llvm"] not in version:raise ValueError("Windows compiler version mismatch")
-        src=common+["win32/secure_transport.cpp","win32/vault.cpp","win32/workspace.cpp","win32/main.cpp"]+[f"update/update_{name}.cpp" for name in ("receipt","source","cng","winhttp")]
+        src=common+["win32/secure_transport.cpp","win32/vault.cpp","win32/operation_vault.cpp","win32/workspace.cpp","win32/main.cpp"]+[f"update/update_{name}.cpp" for name in ("receipt","source","cng","winhttp")]
         src+=[f"bench/{name}.cpp" for name in ("bench_profile","bench_profile_cng","bench_routes","bench_tls","bench_tls_curl","bench_import")]
         flags+=["-DCURL_STATICLIB","-I",str(curl.absolute()/"include"),"-DUNICODE","-D_UNICODE","-D_WIN32_WINNT=0x0A00","-DWINVER=0x0A00"]
         libraries=[str(curl.absolute()/"libcurl.a"),"-municode","-mwindows","-static","-luser32","-lwinhttp","-lbcrypt","-ladvapi32","-lgdi32","-lcrypt32","-lcomdlg32","-lole32","-lsecur32","-lws2_32","-liphlpapi","-Wl,--no-insert-timestamp"]

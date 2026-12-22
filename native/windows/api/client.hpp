@@ -7,13 +7,21 @@
 namespace lfc::owner {
 struct Scope {std::string org,event,device;};
 enum class Lane {server,application,database};
-struct Pending {Lane lane;std::string operation,target,digest,state;std::int64_t before_generation=-1;};
+struct Pending {Lane lane;std::string operation,target,digest,state,actor,summary;std::int64_t before_generation=-1;};
+class OperationJournal {
+public:
+    virtual ~OperationJournal()=default;
+    virtual std::optional<Pending> read()=0;
+    virtual void save(const Pending&)=0;
+};
 class OwnerClient final {
     Transport& transport_;
     Scope scope_;
     std::string proof_,session_;
     std::int64_t expiry_=0;
     std::optional<Pending> pending_;
+    OperationJournal* journal_=nullptr;
+    bool journal_required_=false,journal_ready_=false;
     Json call(std::string_view command,Object fields,bool protected_call=true);
     Json preview(Lane lane,std::string operation,std::string target,Object fields);
     Json transition(std::string_view command);
@@ -23,6 +31,9 @@ public:
     OwnerClient(const OwnerClient&)=delete;
     OwnerClient& operator=(const OwnerClient&)=delete;
     ~OwnerClient();
+    void attach_recovery(OperationJournal*);
+    bool recovery_available()const noexcept{return !journal_required_||journal_ready_;}
+    std::string pending_summary()const;
     Json enroll();
     Json open();
     Json status();
@@ -43,9 +54,9 @@ public:
     Json execute();
     bool active()const noexcept;
     bool has_pending()const noexcept{return pending_.has_value();}
-    bool can_approve()const noexcept{return pending_&&(pending_->state=="previewed"||pending_->state=="approval-uncertain");}
-    bool can_execute()const noexcept{return pending_&&(pending_->state=="approved"||pending_->state=="uncertain"||pending_->state=="completed"||pending_->state=="failed"||pending_->state=="unknown");}
-    bool pending_blocks_new()const noexcept{return pending_&&(pending_->state=="approved"||pending_->state=="uncertain"||pending_->state=="approval-uncertain"||pending_->state=="unknown");}
+    bool can_approve()const noexcept{return recovery_available()&&pending_&&(pending_->state=="previewed"||pending_->state=="approval-uncertain");}
+    bool can_execute()const noexcept{return recovery_available()&&pending_&&(pending_->state=="approved"||pending_->state=="uncertain"||pending_->state=="completed"||pending_->state=="failed"||pending_->state=="unknown");}
+    bool pending_blocks_new()const noexcept{return !recovery_available()||(pending_&&(pending_->state=="approved"||pending_->state=="uncertain"||pending_->state=="approval-uncertain"||pending_->state=="unknown"));}
 };
 bool uuid(std::string_view);
 bool hash256(std::string_view);
