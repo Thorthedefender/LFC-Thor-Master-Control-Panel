@@ -21,7 +21,7 @@ namespace lfc::owner {
 namespace {
 constexpr UINT Finished=WM_APP+1;
 enum Id{Origin=100,Org,Event,Device,Proof,Target,Operation,Argument,Command,Connect,Run,Approve,Execute,SignOut,Revoke,Remember,Load,Forget,Output,Import,NewOp,Category,Choice};
-constexpr std::array<const wchar_t*,18> choices={L"List registered targets",L"Target health / version",L"Server diagnostics",L"Server config preview (interval,timeout)",L"Server start preview",L"Server stop preview",L"Server restart preview",L"Application status",L"Application update preview (candidate SHA-256)",L"Database status",L"Database backup preview",L"Database restore preview (snapshot UUID)",L"Database migration preview (snapshot UUID)",L"Refresh owner session",L"Ecosystem summary (read-only)",L"Host updater status (read-only)",L"Check signed owner update offer",L"Stage signed owner TEST EXE"};
+constexpr std::array<const wchar_t*,18> choices={L"List registered targets",L"Target health / version",L"Server and test host diagnostics",L"Server config preview (interval,timeout)",L"Server start preview",L"Server stop preview",L"Server restart preview",L"Application status",L"Application update preview (candidate SHA-256)",L"Database status",L"Database backup preview",L"Database restore preview (snapshot UUID)",L"Database migration preview (snapshot UUID)",L"Refresh owner session",L"Ecosystem summary (read-only)",L"Host updater status (read-only)",L"Check signed owner update offer",L"Stage signed owner TEST EXE"};
 std::wstring widen(std::string_view text){
     if(text.empty())return {};
     int size=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text.data(),static_cast<int>(text.size()),nullptr,0);
@@ -223,7 +223,7 @@ struct Workspace {
             if(is_preview&&!owner->pending_blocks_new())pending_display.clear();
 
             switch(selection){
-            case 0:value=owner->targets();load_targets(value);break;case 1:value=owner->target_status(target);break;case 2:value=owner->server_diagnostics(target);break;
+            case 0:value=owner->targets();load_targets(value);break;case 1:value=owner->target_status(target);break;case 2:return widen(owner->server_diagnostics_display(target));
             case 3:{auto comma=arg.find(',');if(comma==std::string::npos)throw std::invalid_argument("Two numeric fields required");
                 std::size_t a=0,b=0;auto first=arg.substr(0,comma),second=arg.substr(comma+1);auto interval=std::stoll(first,&a),timeout=std::stoll(second,&b);
                 if(a!=first.size()||b!=second.size())throw std::invalid_argument("Malformed config");value=owner->server_config(target,interval,timeout);break;}

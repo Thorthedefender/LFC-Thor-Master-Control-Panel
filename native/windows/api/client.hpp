@@ -44,6 +44,7 @@ public:
     Json targets();
     Json target_status(std::string target);
     Json server_diagnostics(std::string target);
+    std::string server_diagnostics_display(std::string target);
     Json server_config(std::string target,std::int64_t interval,std::int64_t timeout);
     Json application_status(std::string target);
     Json database_status(std::string target);

@@ -25,7 +25,7 @@ import lfc.owner.android.api.OwnerOperationJournal;
 
 /** Dedicated owner APK. No browser, staff identity, offline privileged actions or production origin. */
 public final class MainActivity extends Activity {
-    private static final String[] COMMANDS={"List registered targets","Target health/version","Server diagnostics","Server config preview (interval,timeout)","Server start preview","Server stop preview","Server restart preview","Application status","Application update preview (SHA-256)","Database status","Database backup preview","Database restore preview (snapshot UUID)","Database migration preview (snapshot UUID)","Refresh owner session","Ecosystem summary (read-only)","Host updater status (read-only)","Check signed owner update offer","Stage signed test APK (no install)"};
+    private static final String[] COMMANDS={"List registered targets","Target health/version","Server and test host diagnostics","Server config preview (interval,timeout)","Server start preview","Server stop preview","Server restart preview","Application status","Application update preview (SHA-256)","Database status","Database backup preview","Database restore preview (snapshot UUID)","Database migration preview (snapshot UUID)","Refresh owner session","Ecosystem summary (read-only)","Host updater status (read-only)","Check signed owner update offer","Stage signed test APK (no install)"};
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private volatile boolean active;
     private boolean busy,connected,closing,selectingProfile;
@@ -248,7 +248,7 @@ public final class MainActivity extends Activity {
             if(client==null)throw new IllegalStateException();Map<String,Object> row;
             switch(choice){
                 case 0:choices=OwnerPresentation.targets(client.targets());return targetList(choices);
-                case 1:row=client.targetStatus(t);break;case 2:row=client.serverDiagnostics(t);break;
+                case 1:row=client.targetStatus(t);break;case 2:return client.serverDiagnosticsDisplay(t);
                 case 3:String[] parts=a.split(",",-1);if(parts.length!=2)throw new IllegalArgumentException();row=client.serverConfig(t,Long.parseLong(parts[0]),Long.parseLong(parts[1]));break;
                 case 4:case 5:case 6:row=client.serverPreview(o,t,choice==4?"start":choice==5?"stop":"restart");break;
                 case 7:row=client.applicationStatus(t);arguments=OwnerPresentation.candidates(row);argumentTarget=t;break;
