@@ -20,9 +20,12 @@ final class OwnerTransport {
     private final URI origin;
     private final SSLContext tls;
     private final String base;
-    OwnerTransport(String origin,String org,String event,String device,String ca)throws Exception{
+    private final java.util.function.BooleanSupplier valid;
+    OwnerTransport(String origin,String org,String event,String device,String ca)throws Exception{this(origin,org,event,device,ca,false,()->true);}
+    OwnerTransport(String origin,String org,String event,String device,String ca,boolean lan,java.util.function.BooleanSupplier valid)throws Exception{
+        if(valid==null)throw new IllegalArgumentException("Owner profile lifetime required");this.valid=valid;
         this.origin=new URI(origin);
-        if(!"https".equals(this.origin.getScheme())||!"127.0.0.1".equals(this.origin.getHost())||this.origin.getPort()<1||this.origin.getPort()>65535||
+        if(!"https".equals(this.origin.getScheme())||!(lan?lfc.bench.BenchProfile.privateIPv4(this.origin.getHost()):"127.0.0.1".equals(this.origin.getHost()))||this.origin.getPort()<1||this.origin.getPort()>65535||
             this.origin.getRawUserInfo()!=null||this.origin.getRawQuery()!=null||this.origin.getRawFragment()!=null||!this.origin.getPath().isEmpty())
             throw new IllegalArgumentException("Test HTTPS origin required");
         base="/owner/v1/android/orgs/"+id(org)+"/events/"+id(event)+"/devices/"+id(device)+"/";
@@ -44,6 +47,7 @@ final class OwnerTransport {
     @SuppressWarnings("unchecked")
     Map<String,Object> post(String command,String proof,Map<String,Object> data)throws IOException{
         if(!command.matches("enroll|session-open|session-status|step-up|session-close|revoke|targets-list|target-status|server-preview|server-approve|server-execute|server-diagnostics|server-config-preview|app-status|app-preview|app-approve|app-execute|db-status|db-preview|db-approve|db-execute|summary-status|update-status"))throw new IllegalArgumentException("Unknown owner command");
+        if(!valid.getAsBoolean())throw new IOException("Owner bench profile expired");
         byte[] body=CanonicalRequest.encode(data);HttpsURLConnection conn=(HttpsURLConnection)origin.resolve(base+command).toURL().openConnection(Proxy.NO_PROXY);
         conn.setSSLSocketFactory(tls.getSocketFactory());conn.setInstanceFollowRedirects(false);conn.setConnectTimeout(3000);conn.setReadTimeout(5000);conn.setUseCaches(false);
         conn.setRequestProperty("Accept","application/json");

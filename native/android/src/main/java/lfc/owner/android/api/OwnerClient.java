@@ -23,6 +23,11 @@ public final class OwnerClient {
         this.org=OwnerTransport.id(org);this.event=OwnerTransport.id(event);this.device=OwnerTransport.id(device);
         this.clock=Objects.requireNonNull(clock);this.proof=OwnerTransport.proof(proof);transport=new OwnerTransport(origin,org,event,device,ca);
     }
+    public OwnerClient(OwnerBenchSession scope,java.util.function.BooleanSupplier valid,String proof)throws Exception{
+        lfc.bench.BenchProfile p=scope.profile();this.org=p.org();this.event=p.event();this.device=p.device();
+        this.clock=scope::clock;this.proof=OwnerTransport.proof(proof);
+        transport=new OwnerTransport(p.origin("port_owner"),org,event,device,p.certificateBase64(),true,valid);
+    }
     private static IllegalArgumentException denied(){return new IllegalArgumentException("Owner scope or response denied");}
     private static Map<String,Object> fields(Object... pairs){
         Map<String,Object> out=new LinkedHashMap<>();for(int i=0;i<pairs.length;i+=2)out.put((String)pairs[i],pairs[i+1]);return out;
