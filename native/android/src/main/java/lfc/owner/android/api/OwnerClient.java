@@ -76,6 +76,7 @@ public final class OwnerClient {
         else if(aligned!=null||!overall.equals(count==1?"partial":"unavailable"))throw denied();
         return row;
     }
+    public String updateStatus()throws IOException{return UpdateStatus.render(call("update-status",fields()),org,event,clock.getAsLong());}
     public Map<String,Object> targets()throws IOException{return call("targets-list",fields());}
     public Map<String,Object> targetStatus(String target)throws IOException{
         Map<String,Object> row=call("target-status",fields("target_id",OwnerTransport.id(target)));

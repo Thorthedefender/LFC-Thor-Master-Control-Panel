@@ -1,6 +1,8 @@
 package lfc.owner.android;
 
 import lfc.owner.android.api.OwnerClient;
+import lfc.owner.android.api.UpdateStatus;
+import lfc.owner.android.api.Json;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.nio.charset.StandardCharsets;
@@ -22,12 +24,23 @@ public final class PortableMain {
     private static String op(){return UUID.randomUUID().toString();}
     public static void main(String[] a){
         try{
+            if(a.length==4&&"validate-update-json".equals(a[0])){
+                byte[] raw=Files.readAllBytes(Paths.get(a[1]));if(raw.length>16384)throw new IllegalArgumentException();
+                System.out.println(UpdateStatus.render(row(Json.parse(raw)),a[2],a[3],100));return;
+            }
             if(a.length!=7)throw new IllegalArgumentException();
             String certificate=Base64.getEncoder().encodeToString(Files.readAllBytes(Paths.get(a[1])));
             String proof=new String(Files.readAllBytes(Paths.get(a[5])),StandardCharsets.US_ASCII);
             OwnerClient client=new OwnerClient(a[0],a[2],a[3],a[4],certificate,proof,()->System.currentTimeMillis()/1000L);
             client.enroll();client.open();
             if("deny".equals(a[6]))System.exit(3);
+            if("update-status".equals(a[6])){
+                String report=client.updateStatus();
+                if(!report.contains("Committed sequence 1")||!report.contains("owner-service: 0.1.0-dev.9")||
+                    !report.contains("No installation action."))throw new IllegalStateException("Update status mismatch");
+                if(!client.close(false))throw new IllegalStateException("Signout failed");
+                System.out.println("Android owner update status passed");return;
+            }
             if("summary".equals(a[6])||"summary-partial".equals(a[6])){
                 Map<String,Object> result=client.summaryStatus();String expected="summary".equals(a[6])?"ready":"partial";
                 if(!expected.equals(result.get("status")))throw new IllegalStateException("Summary mismatch");

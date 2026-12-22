@@ -1,4 +1,5 @@
 #include "client.hpp"
+#include "update_status.hpp"
 #include <chrono>
 #include <regex>
 #include <stdexcept>
@@ -67,6 +68,7 @@ Json OwnerClient::summary_status(){
     else if(!std::holds_alternative<std::nullptr_t>(aligned)||overall!=(count==1?"partial":"unavailable"))deny();
     return body;
 }
+std::string OwnerClient::update_status(){return update_status_text(call("update-status",{}),scope_.org,scope_.event,now());}
 Json OwnerClient::targets(){return call("targets-list",{});}
 Json OwnerClient::target_status(std::string target){require_id(target);auto v=call("target-status",{{"target_id",Json{target}}});if(string_field(v,"target_id")!=target)deny();return v;}
 Json OwnerClient::server_diagnostics(std::string target){require_id(target);return call("server-diagnostics",{{"target_id",Json{target}}});}
