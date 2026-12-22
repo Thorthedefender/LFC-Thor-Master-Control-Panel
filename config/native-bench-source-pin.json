@@ -1,7 +1,7 @@
 {
   "provider": "LFC-Foundation",
-  "provider_version": "0.1.0-dev.31",
-  "provider_commit": "62ba787dab4d1431462d88345bdf7f66af7040f7",
+  "provider_version": "0.1.0-dev.37",
+  "provider_commit": "37452178a9ed45f3968b62f8f038d54a66ade72b",
   "path": "native/android/src/main/java/lfc/bench/BenchProfile.java",
-  "sha256": "1a393aaebee8ab2c4622fab8738abf2676333faa94a6958beec3ed709bbee681"
+  "sha256": "892166517f0add2f550a219a7402a3c659e09cbe2c9f6e08095b3be51191960b"
 }

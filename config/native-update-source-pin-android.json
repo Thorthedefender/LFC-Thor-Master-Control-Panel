@@ -1,11 +1,11 @@
 {
   "files": {
     "native/android/src/main/java/lfc/update/NativeOffer.java": "a2555c1d3267015dca4038950bcb5cd4157428fef2772099f71a38f2ef036e8a",
-    "native/android/src/main/java/lfc/update/NativeOfferSource.java": "b14c33aa0dcb382e155cc94dffbe7a8ee7c5228fc996f86da56daa3c8232bfc1",
-    "native/android/src/main/java/lfc/update/NativeStage.java": "f1e76fc50e7a2ea910b1fb46f122a7699ec5976ec4881c3ff9e71bf9324f1db0",
-    "scripts/update_fixture_android.py": "4c99060bfda0bf62ea7b3a7d5327a1699be1c228f6d8f3c26acdeee0ad97a60f"
+    "native/android/src/main/java/lfc/update/NativeOfferSource.java": "980446b41ca525e2425f465276db0317f6c4b98fc07a8849cfe70fe65ba723ca",
+    "native/android/src/main/java/lfc/update/NativeStage.java": "0057795b8e08fcd2f98acdefa59ea2f33f1e555a52bd344d16b46b51e854e641",
+    "scripts/update_fixture_android.py": "7f7e313974a8d8a0b1fa3b518c7e0259db4f15c9a2ad19695290e127a813facf"
   },
   "provider": "LFC-Foundation",
-  "provider_commit": "62ba787dab4d1431462d88345bdf7f66af7040f7",
-  "provider_version": "0.1.0-dev.31"
+  "provider_commit": "37452178a9ed45f3968b62f8f038d54a66ade72b",
+  "provider_version": "0.1.0-dev.37"
 }
