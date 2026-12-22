@@ -1,0 +1,136 @@
+package lfc.owner.android;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.os.Bundle;
+import android.text.InputFilter;
+import android.text.InputType;
+import android.view.View;
+import android.view.WindowManager;
+import android.widget.ArrayAdapter;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import lfc.owner.android.api.OwnerClient;
+
+/** Dedicated owner APK. No browser, staff identity, offline privileged actions or production origin. */
+public final class MainActivity extends Activity {
+    private static final String[] COMMANDS={"List registered targets","Target health/version","Server diagnostics","Server config preview (interval,timeout)","Server start preview","Server stop preview","Server restart preview","Application status","Application update preview (SHA-256)","Database status","Database backup preview","Database restore preview (snapshot UUID)","Database migration preview (snapshot UUID)","Refresh owner session"};
+    private final ExecutorService worker=Executors.newSingleThreadExecutor();
+    private volatile boolean active;
+    private boolean busy,connected,closing;
+    private OwnerClient client;
+    private OwnerDeviceVault vault;
+    private LinearLayout panel;
+    private TextView output;
+    private EditText proof,target,op,arg;
+    private CheckBox remember,load;
+    private Spinner command;
+    private Button connect,forget,run,approve,execute,signout,revoke,newOp;
+    private String preview="";
+    private interface Task {String run()throws Exception;}
+    @Override public void onCreate(Bundle saved){
+        super.onCreate(saved);getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        ScrollView scroll=new ScrollView(this);panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(16),dp(16),dp(16),dp(16));
+        panel.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);scroll.addView(panel);setContentView(scroll);
+        TextView title=text("LFC Thor Master Control Panel",22);if(android.os.Build.VERSION.SDK_INT>=28)title.setAccessibilityHeading(true);
+        text("Owner-only • isolated test build • no production access",16);
+        if(!FixtureConfig.enabled()){text("Disconnected. Build an explicit public-certificate test fixture to enable owner controls.",16);return;}
+        active=true;
+        text("Scope: "+FixtureConfig.ORG+" / "+FixtureConfig.EVENT,14);
+        proof=input("Synthetic Android owner MFA proof",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD,4096);
+        remember=check("Remember encrypted test proof (optional)");load=check("Load saved test proof");
+        connect=button("Enroll / verify owner session");forget=button("Forget local test proof");
+        target=input("Registered target UUID",InputType.TYPE_CLASS_TEXT,36);op=input("Stable operation UUID",InputType.TYPE_CLASS_TEXT,36);
+        newOp=button("Create new operation UUID");newOp.setOnClickListener(v->op.setText(UUID.randomUUID().toString()));
+        arg=input("Command argument",InputType.TYPE_CLASS_TEXT,128);
+        command=new Spinner(this);command.setSaveEnabled(false);command.setContentDescription("Typed owner command");
+        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,COMMANDS);adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);command.setAdapter(adapter);panel.addView(command);
+        run=button("Read / preview");approve=button("Approve exact preview");execute=button("Execute / reconcile exact");signout=button("Sign out");revoke=button("Revoke synthetic device");
+        output=text("Enter the separate Android synthetic owner proof.",16);output.setTextIsSelectable(true);output.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        connect.setOnClickListener(v->connect());forget.setOnClickListener(v->work(()->{vault().forget();return "Saved test proof removed.";},false));
+        run.setOnClickListener(v->readOrPreview());approve.setOnClickListener(v->confirm(true));execute.setOnClickListener(v->confirm(false));
+        signout.setOnClickListener(v->disconnect(false));revoke.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Revoke synthetic device?").setNegativeButton("Cancel",null).setPositiveButton("Revoke",(d,w)->disconnect(true)).show());
+        controls();
+    }
+    private int dp(int v){return (int)(getResources().getDisplayMetrics().density*v+.5f);}
+    private TextView text(String value,int size){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setSaveEnabled(false);panel.addView(t);return t;}
+    private EditText input(String hint,int type,int max){EditText v=new EditText(this);v.setHint(hint);v.setContentDescription(hint);v.setInputType(type);v.setSingleLine(true);
+        v.setFilters(new InputFilter[]{new InputFilter.LengthFilter(max)});v.setSaveEnabled(false);v.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);
+        v.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);panel.addView(v);return v;}
+    private Button button(String name){Button b=new Button(this);b.setText(name);b.setAllCaps(false);b.setMinHeight(dp(48));panel.addView(b);return b;}
+    private CheckBox check(String name){CheckBox v=new CheckBox(this);v.setText(name);v.setSaveEnabled(false);panel.addView(v);return v;}
+    private OwnerDeviceVault vault()throws Exception{if(vault==null)vault=new OwnerDeviceVault(this,FixtureConfig.ORIGIN,FixtureConfig.ORG,FixtureConfig.EVENT,FixtureConfig.CA);return vault;}
+    private void controls(){
+        if(output==null)return;boolean idle=active&&!busy;
+        for(View v:new View[]{connect,proof,remember,load,forget})v.setEnabled(idle&&!connected);
+        for(View v:new View[]{run,approve,execute,target,op,arg,command,signout,revoke,newOp})v.setEnabled(idle&&connected);
+    }
+    private void work(Task task,boolean establish){
+        if(!active||busy)return;busy=true;controls();output.setText("Working with the scoped test provider…");
+        worker.execute(()->{
+            String result;boolean good=false;
+            try{if(!active)throw new IllegalStateException();result=task.run();good=true;}
+            catch(Exception ignored){result="Denied, expired or unavailable. If approval/execution was interrupted, reconcile the exact operation; never assume success.";}
+            final String answer=result;final boolean ok=good;
+            runOnUiThread(()->{if(!active||isDestroyed())return;busy=false;if(establish)connected=ok;output.setText(answer);controls();});
+        });
+    }
+    private void connect(){
+        final String entered=proof.getText().toString();proof.setText("");final boolean save=remember.isChecked(),saved=load.isChecked();
+        work(()->{
+            if(client!=null)client.close(false);client=null;OwnerDeviceVault storage=vault();String token=saved?storage.load():entered;
+            OwnerClient next=new OwnerClient(FixtureConfig.ORIGIN,FixtureConfig.ORG,FixtureConfig.EVENT,storage.device,FixtureConfig.CA,token,()->System.currentTimeMillis()/1000L);
+            try{next.enroll();Map<String,Object> session=next.open();if(save)storage.save(token);client=next;return "Device "+storage.device+"\n"+session;}
+            catch(Exception failure){next.close(false);throw failure;}
+        },true);
+    }
+    private void readOrPreview(){
+        final int choice=command.getSelectedItemPosition();final String t=target.getText().toString(),o=op.getText().toString(),a=arg.getText().toString();
+        work(()->{
+            if(client==null)throw new IllegalStateException();Map<String,Object> row;
+            boolean isPreview=(choice>=4&&choice<=6)||choice==8||(choice>=10&&choice<=12);
+            switch(choice){
+                case 0:row=client.targets();break;case 1:row=client.targetStatus(t);break;case 2:row=client.serverDiagnostics(t);break;
+                case 3:String[] parts=a.split(",",-1);if(parts.length!=2)throw new IllegalArgumentException();row=client.serverConfig(t,Long.parseLong(parts[0]),Long.parseLong(parts[1]));break;
+                case 4:case 5:case 6:row=client.serverPreview(o,t,choice==4?"start":choice==5?"stop":"restart");break;
+                case 7:row=client.applicationStatus(t);break;case 8:row=client.applicationPreview(o,t,a);break;
+                case 9:row=client.databaseStatus(t);break;case 10:row=client.databasePreview(o,t,"backup",null);break;
+                case 11:case 12:row=client.databasePreview(o,t,choice==11?"restore":"migrate",a);break;
+                case 13:row=client.status();break;default:throw new IllegalArgumentException();
+            }
+            String result=row.toString();if(isPreview)preview=result;return result;
+        },false);
+    }
+    private void confirm(boolean approval){
+        if(busy||!connected||preview.isEmpty()){output.setText("Create an exact typed preview first.");return;}
+        new AlertDialog.Builder(this).setTitle(approval?"Approve exact test operation?":"Execute/reconcile exact approved test operation?")
+            .setMessage(preview).setNegativeButton("Cancel",null).setPositiveButton(approval?"Approve":"Execute",(dialog,which)->work(()->{
+                if(client==null)throw new IllegalStateException();if(approval)client.stepUp();return (approval?client.approve():client.execute()).toString();
+            },false)).show();
+    }
+    private void disconnect(boolean revocation){
+        proof.setText("");preview="";connected=false;
+        work(()->{
+            boolean confirmed=client!=null&&client.close(revocation);client=null;
+            if(revocation)vault().forget();
+            return confirmed?(revocation?"Test device revocation confirmed.":"Owner session closed."):"Local session cleared; remote closure/revocation unconfirmed.";
+        },false);
+    }
+    private void leave(){
+        if(closing)return;closing=true;active=false;connected=false;preview="";
+        if(output!=null){proof.setText("");target.setText("");op.setText("");arg.setText("");output.setText("Disconnected");controls();}
+        worker.execute(()->{if(client!=null)client.close(false);client=null;});
+        worker.shutdown();
+    }
+    @Override protected void onPause(){super.onPause();leave();if(!isFinishing())finish();}
+    @Override protected void onDestroy(){leave();super.onDestroy();}
+}

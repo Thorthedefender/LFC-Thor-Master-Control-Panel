@@ -1,0 +1,79 @@
+"""Build independent owner Android portable Java archive or unsigned native APK."""
+from argparse import ArgumentParser
+from hashlib import sha256
+from pathlib import Path
+from zipfile import ZipFile,ZipInfo,ZIP_STORED
+import base64,json,os,re,shutil,subprocess,sys,tempfile
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"src"))
+from lfc_owner.consume_pin import parse_pin,verify_pin
+
+def jar(classes,target):
+    with ZipFile(target,"x") as z:
+        for file in sorted(classes.rglob("*.class")):
+            item=ZipInfo(file.relative_to(classes).as_posix(),(1980,1,1,0,0,0));item.compress_type=ZIP_STORED;item.create_system=3;item.external_attr=0o100644<<16
+            z.writestr(item,file.read_bytes())
+
+def javac():
+    command=shutil.which("javac")
+    if command:return [command]
+    java=shutil.which("java")
+    if not java:raise ValueError("JDK unavailable")
+    return [java,"-m","jdk.compiler/com.sun.tools.javac.Main"]
+
+def config_source(fixture):
+    fields=["","","",""]
+    if fixture is not None:
+        obj=json.loads(fixture.read_text())
+        if set(obj)!={"origin","org_id","event_id","test_ca_file"}:raise ValueError("Exact public fixture configuration required")
+        if type(obj["origin"]) is not str or not re.fullmatch(r"https://127\.0\.0\.1:[0-9]{1,5}",obj["origin"]) or not 1<=int(obj["origin"].rsplit(":",1)[1])<=65535:raise ValueError("Loopback HTTPS required")
+        for name in ("org_id","event_id"):
+            if type(obj[name]) is not str or not re.fullmatch(r"[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}",obj[name]):raise ValueError("Invalid scoped fixture ID")
+        cert=Path(obj["test_ca_file"]).read_bytes()
+        if not 1<=len(cert)<=16000 or not re.fullmatch(rb"-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----\r?\n?",cert):raise ValueError("Only one public certificate may enter APK")
+        fields=[obj["origin"],obj["org_id"],obj["event_id"],base64.b64encode(cert).decode()]
+    return "package lfc.owner.android; final class FixtureConfig {static boolean enabled(){return "+str(fixture is not None).lower()+";}"+ "".join("static final String "+name+"="+json.dumps(value)+";" for name,value in zip(("ORIGIN","ORG","EVENT","CA"),fields))+"}"
+
+def build(candidate,provider,out,mode,sdk=None,fixture=None):
+    verify_pin(candidate.absolute(),parse_pin((ROOT/"src/lfc_owner/foundation-pin.json").read_bytes(),"LFC-Thor-Master-Control-Panel"))
+    pin=json.loads((ROOT/"config/owner-android-pin.json").read_text())
+    if sha256(provider.read_bytes()).hexdigest()!=pin["provider_sha256"]:raise ValueError("Wrong owner service")
+    with ZipFile(provider) as z:contract=z.read("lfc_owner/identity/owner-session-v1.json")
+    if sha256(contract).hexdigest()!=pin["contract_sha256"] or contract!=(ROOT/"src/lfc_owner/identity/owner-session-v1.json").read_bytes():raise ValueError("Wrong owner contract")
+    obj=json.loads(contract)
+    if obj["version"]!=pin["contract_version"] or obj["client_audiences"]["android"]!=pin["audience"] or obj["profile"]!="test" or obj["owner_operations_enabled"]:raise ValueError("Invalid native owner contract")
+    out=out.absolute();out.mkdir(parents=True,exist_ok=True)
+    target=out/("lfc-owner-android-portable-0.1.0-dev.1.jar" if mode=="portable" else "lfc-owner-android-0.1.0-dev.1-unsigned.apk")
+    if target.exists():raise ValueError("Use empty artifact destination")
+    source=ROOT/"native/android/src";common=sorted((source/"main/java/lfc/owner/android/api").glob("*.java"))
+    with tempfile.TemporaryDirectory(prefix="lfc-owner-android-") as temp:
+        work=Path(temp);classes=work/"classes";classes.mkdir();args=["-source","8","-target","8","-Xlint:all,-options","-Werror"]
+        if mode=="portable":
+            if fixture is not None:raise ValueError("Portable requires runtime fixture")
+            subprocess.run([*javac(),*args,"-d",str(classes),*(str(p) for p in common),str(source/"portable/java/lfc/owner/android/PortableMain.java")],check=True,timeout=120)
+            jar(classes,target)
+        else:
+            if sdk is None:raise ValueError("Explicit SDK required")
+            sdk=sdk.absolute();android=sdk/"platforms/android-35/android.jar";tools=sdk/"build-tools/35.0.0"
+            if not android.is_file() or not all((tools/n).is_file() for n in ("d8","aapt2","zipalign","core-lambda-stubs.jar")):raise ValueError("SDK 35/build-tools 35.0.0 unavailable")
+            config=work/"FixtureConfig.java";config.write_text(config_source(fixture))
+            files=common+sorted((source/"main/java/lfc/owner/android").glob("*.java"))+[config]
+            subprocess.run([*javac(),*args,"-bootclasspath",os.pathsep.join((str(tools/"core-lambda-stubs.jar"),str(android))),"-d",str(classes),*(str(p) for p in files)],check=True,timeout=120)
+            compiled=work/"classes.jar";jar(classes,compiled);dex=work/"dex";dex.mkdir()
+            subprocess.run([str(tools/"d8"),"--min-api","26","--lib",str(android),"--output",str(dex),str(compiled)],check=True,timeout=120)
+            resource=work/"resources.apk"
+            subprocess.run([str(tools/"aapt2"),"link","-o",str(resource),"-I",str(android),"--manifest",str(source/"main/AndroidManifest.xml")],check=True,timeout=120)
+            unaligned=work/"unaligned.apk"
+            with ZipFile(resource) as inp,ZipFile(unaligned,"x") as outzip:
+                for original in sorted(inp.infolist(),key=lambda i:i.filename):
+                    item=ZipInfo(original.filename,(1980,1,1,0,0,0));item.compress_type=original.compress_type;outzip.writestr(item,inp.read(original))
+                for f in sorted(dex.glob("classes*.dex")):
+                    item=ZipInfo(f.name,(1980,1,1,0,0,0));item.compress_type=ZIP_STORED;outzip.writestr(item,f.read_bytes())
+            subprocess.run([str(tools/"zipalign"),"-f","4",str(unaligned),str(target)],check=True,timeout=120)
+            with ZipFile(target) as z:
+                if not {"AndroidManifest.xml","classes.dex"}<=set(z.namelist()):raise ValueError("Incomplete APK")
+    print(sha256(target.read_bytes()).hexdigest(),target);return target
+
+if __name__=="__main__":
+    p=ArgumentParser(description=__doc__);p.add_argument("--candidate",type=Path,required=True);p.add_argument("--provider",type=Path,required=True);p.add_argument("--output-dir",type=Path,required=True);p.add_argument("--mode",choices=("portable","apk"),required=True);p.add_argument("--sdk",type=Path);p.add_argument("--test-fixture",type=Path)
+    a=p.parse_args();build(a.candidate,a.provider,a.output_dir,a.mode,a.sdk,a.test_fixture)

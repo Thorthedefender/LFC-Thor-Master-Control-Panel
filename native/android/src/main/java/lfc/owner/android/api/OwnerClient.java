@@ -1,0 +1,111 @@
+package lfc.owner.android.api;
+
+import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
+import java.util.function.LongSupplier;
+
+/** Native Android test client. No bearer reuse across staff/attendee/Windows lanes. */
+public final class OwnerClient {
+    private final OwnerTransport transport;
+    private final String org,event,device;
+    private final LongSupplier clock;
+    private String proof,session;
+    private long expiry;
+    private Pending pending;
+    private static final class Pending {
+        final String lane,operation,target,digest;
+        String state="previewed";
+        Pending(String l,String o,String t,String d){lane=l;operation=o;target=t;digest=d;}
+    }
+    public OwnerClient(String origin,String org,String event,String device,String ca,String proof,LongSupplier clock)throws Exception{
+        this.org=OwnerTransport.id(org);this.event=OwnerTransport.id(event);this.device=OwnerTransport.id(device);
+        this.clock=Objects.requireNonNull(clock);this.proof=OwnerTransport.proof(proof);transport=new OwnerTransport(origin,org,event,device,ca);
+    }
+    private static IllegalArgumentException denied(){return new IllegalArgumentException("Owner scope or response denied");}
+    private static Map<String,Object> fields(Object... pairs){
+        Map<String,Object> out=new LinkedHashMap<>();for(int i=0;i<pairs.length;i+=2)out.put((String)pairs[i],pairs[i+1]);return out;
+    }
+    @SuppressWarnings("unchecked")
+    private static Map<String,Object> object(Object value){if(!(value instanceof Map))throw denied();return (Map<String,Object>)value;}
+    private static String text(Map<String,Object> row,String name){Object v=row.get(name);if(!(v instanceof String))throw denied();return (String)v;}
+    private static long integer(Map<String,Object> row,String name){Object value=row.get(name);if(!(value instanceof Long))throw denied();return (Long)value;}
+    private static boolean bool(Map<String,Object> row,String name){Object v=row.get(name);if(!(v instanceof Boolean))throw denied();return (Boolean)v;}
+    private static String hash(String s){if(s==null||!s.matches("[a-f0-9]{64}"))throw denied();return s;}
+    public boolean active(){return session!=null&&clock.getAsLong()<expiry;}
+    private Map<String,Object> call(String command,Map<String,Object> data,boolean scoped)throws IOException{
+        if(scoped){if(!active())throw denied();data.put("session",session);}
+        return transport.post(command,proof,data);
+    }
+    private Map<String,Object> call(String command,Map<String,Object> data)throws IOException{return call(command,data,true);}
+    public Map<String,Object> enroll()throws IOException{Map<String,Object> r=call("enroll",fields(),false);if(!"enrolled".equals(text(r,"state")))throw denied();return r;}
+    public Map<String,Object> open()throws IOException{
+        session=null;pending=null;expiry=0;
+        Map<String,Object> row=call("session-open",fields(),false);
+        session=text(row,"session");expiry=integer(row,"expires_at_epoch");
+        if(session.length()!=43||!session.matches("[A-Za-z0-9_-]{43}")||expiry<=clock.getAsLong()||expiry>clock.getAsLong()+300){session=null;expiry=0;throw denied();}
+        try{return status();}catch(IOException|RuntimeException e){session=null;expiry=0;throw e;}
+    }
+    public Map<String,Object> status()throws IOException{
+        Map<String,Object> row=call("session-status",fields());long limit=integer(row,"expires_at_epoch");
+        if(!"verified".equals(text(row,"state"))||!"android".equals(text(row,"client"))||!org.equals(text(row,"org_id"))||!event.equals(text(row,"event_id"))||
+            !device.equals(text(row,"device_id"))||!bool(row,"owner_mfa")||bool(row,"owner_operations_enabled")||limit<=clock.getAsLong()||limit>expiry)throw denied();
+        expiry=limit;return row;
+    }
+    public Map<String,Object> stepUp()throws IOException{Map<String,Object> r=call("step-up",fields());if(!"fresh".equals(text(r,"state"))||bool(r,"owner_operations_enabled"))throw denied();return r;}
+    public boolean close(boolean revoke){
+        boolean confirmed=false;
+        try{if(active()){Map<String,Object> r=call(revoke?"revoke":"session-close",fields());confirmed=(revoke?"revoked":"closed").equals(text(r,"state"));}}
+        catch(Exception ignored){}finally{proof=null;session=null;expiry=0;pending=null;}
+        return confirmed;
+    }
+    public Map<String,Object> targets()throws IOException{return call("targets-list",fields());}
+    public Map<String,Object> targetStatus(String target)throws IOException{
+        Map<String,Object> row=call("target-status",fields("target_id",OwnerTransport.id(target)));
+        if(!target.equals(text(row,"target_id")))throw denied();return row;
+    }
+    public Map<String,Object> serverDiagnostics(String target)throws IOException{return call("server-diagnostics",fields("target_id",OwnerTransport.id(target)));}
+    public Map<String,Object> serverConfig(String target,long interval,long timeout)throws IOException{
+        if(interval<50||interval>500||timeout<500||timeout<interval*4||timeout>5000)throw denied();
+        return call("server-config-preview",fields("target_id",OwnerTransport.id(target),"proposed",fields("heartbeat_interval_ms",interval,"health_timeout_ms",timeout)));
+    }
+    public Map<String,Object> applicationStatus(String target)throws IOException{return call("app-status",fields("target_id",OwnerTransport.id(target)));}
+    public Map<String,Object> databaseStatus(String target)throws IOException{return call("db-status",fields("target_id",OwnerTransport.id(target)));}
+    private Map<String,Object> preview(String lane,String op,String target,Map<String,Object> data)throws IOException{
+        OwnerTransport.id(op);OwnerTransport.id(target);
+        if(pending!=null&&(pending.state.equals("approved")||pending.state.equals("uncertain")||pending.state.equals("approval-uncertain")))throw denied();
+        pending=null;data.put("operation_id",op);data.put("target_id",target);
+        Map<String,Object> row=call(lane+"-preview",data);String digest=hash(text(row,"digest"));
+        if(!"previewed".equals(text(row,"state"))||!op.equals(text(row,"operation_id"))||!target.equals(text(row,"target_id"))||
+            !scope(row)||integer(row,"expires_at_epoch")<=clock.getAsLong())throw denied();
+        if(lane.equals("server")&&!Objects.equals(row.get("action"),data.get("action")))throw denied();
+        if(lane.equals("app")&&(!Objects.equals(row.get("candidate_sha256"),data.get("candidate_sha256"))||
+            !Objects.equals(object(row.get("candidate")).get("sha256"),data.get("candidate_sha256"))))throw denied();
+        if(lane.equals("db")){Map<String,Object> plan=object(row.get("plan"));if(!Objects.equals(plan.get("kind"),data.get("kind"))||!Objects.equals(plan.get("snapshot_id"),data.get("snapshot_id")))throw denied();}
+        pending=new Pending(lane,op,target,digest);return row;
+    }
+    private boolean scope(Map<String,Object> row){return "android".equals(text(row,"client"))&&org.equals(text(row,"org_id"))&&event.equals(text(row,"event_id"))&&device.equals(text(row,"device_id"));}
+    public Map<String,Object> serverPreview(String op,String target,String action)throws IOException{
+        if(!"start".equals(action)&&!"stop".equals(action)&&!"restart".equals(action))throw denied();
+        return preview("server",op,target,fields("action",action));
+    }
+    public Map<String,Object> applicationPreview(String op,String target,String sha)throws IOException{return preview("app",op,target,fields("candidate_sha256",hash(sha)));}
+    public Map<String,Object> databasePreview(String op,String target,String kind,String snapshot)throws IOException{
+        if("backup".equals(kind)){if(snapshot!=null)throw denied();}else if("restore".equals(kind)||"migrate".equals(kind))OwnerTransport.id(snapshot);else throw denied();
+        return preview("db",op,target,fields("kind",kind,"snapshot_id",snapshot));
+    }
+    private Map<String,Object> transition(String command)throws IOException{
+        if(pending==null)throw denied();Pending p=pending;
+        boolean approving="approve".equals(command);
+        if(approving?!p.state.matches("previewed|approval-uncertain"):!p.state.matches("approved|uncertain|completed|failed|unknown"))throw denied();
+        try{
+            Map<String,Object> row=call(p.lane+"-"+command,fields("operation_id",p.operation,"digest",p.digest));String state=text(row,"state");
+            if(!p.operation.equals(text(row,"operation_id"))||!p.target.equals(text(row,"target_id"))||!p.digest.equals(text(row,"digest"))||!scope(row)||
+                (approving?!state.equals("approved"):!state.matches("completed|failed|unknown")))throw denied();
+            p.state=state;return row;
+        }catch(IOException|RuntimeException failure){p.state=approving?"approval-uncertain":"uncertain";throw failure;}
+    }
+    public Map<String,Object> approve()throws IOException{return transition("approve");}
+    public Map<String,Object> execute()throws IOException{return transition("execute");}
+}
