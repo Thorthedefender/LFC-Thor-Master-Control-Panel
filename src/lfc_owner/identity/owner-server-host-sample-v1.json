@@ -1,0 +1,14 @@
+{
+  "provider": "LFC-Thor-Master-Control-Panel",
+  "version": "1.0.0",
+  "profile": "test",
+  "base_contract": "owner-session-v1.json",
+  "command": "server-diagnostics",
+  "fields": ["session", "target_id"],
+  "scope": "owner.server.diagnostics",
+  "response_additive_field": "host_sample",
+  "envelope_fields": ["contract_version", "profile", "org_id", "event_id", "sampled_at_epoch", "status", "metrics"],
+  "metric_fields": ["architecture", "logical_cpus", "memory_total_kib", "memory_available_kib", "fixture_disk_total_bytes", "fixture_disk_free_bytes", "os_uptime_seconds", "load_1_milli", "load_5_milli", "load_15_milli"],
+  "status": ["ready", "unavailable"],
+  "operations_enabled": false
+}

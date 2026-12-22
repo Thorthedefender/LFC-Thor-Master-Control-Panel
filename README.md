@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.13, Windows dev.11 and Android dev.9 private synthetic clients; cross-provider summaries, generation-bound controls and protected local test-proof renewal. No live privileged access or production connections.
+**Development status:** Owner service dev.14, Windows dev.11 and Android dev.9 private synthetic clients; cross-provider summaries, generation-bound controls and protected local test-proof renewal. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -128,3 +128,5 @@ Exact owner service dev.9 and native dev.3 included in Foundation's signed local
 **013.09 — Owner summary Staff21 compatibility:** exact Staff dev.21 aggregate contract and artifact pin, Reg dev.20 unchanged. Owner service dev.13 preserves native session/update contract and owner-only authority. Actual scoped summary TLS, version/reference alignment, paid synthetic aggregates, outage without stale fallback and privacy pass. See [013.09 evidence](docs/transactions/013.09-STAFF21_SUMMARY_COMPATIBILITY.md).
 
 **013.10 — Native owner client compatibility recheck:** Windows11 and Android9 retain identical executable/unsigned APK bytes while exact build pins advance to owner service dev.13. Both portable clients tested actual ready and partial same-event summaries from Staff21/Reg20; no new enrollment, native signing or installation. [013.10 evidence](docs/transactions/013.10-NATIVE_OWNER13_PIN.md).
+
+**013.11 — bounded test host diagnostics:** owner service dev.14 adds a scope-bound, read-only OS-visible host sample to existing registered server diagnostics. Linux architecture, logical CPUs, memory, fixture filesystem, OS uptime, 1/5/15-minute load; separate from synthetic managed worker status. No host identity or arbitrary system access. Actual authenticated owner TLS scope and missing/malformed sample denial. [013.11 evidence](docs/transactions/013.11-TEST_HOST_DIAGNOSTICS.md).

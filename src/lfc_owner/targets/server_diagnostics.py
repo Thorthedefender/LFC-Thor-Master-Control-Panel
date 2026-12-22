@@ -6,6 +6,7 @@ from lfc_foundation.values import encode_canonical
 from hashlib import sha256
 from .actions import ServerActions
 from .process import HEARTBEAT_MS,HEALTH_TIMEOUT_MS
+from .host_sample import sample_host
 from ..identity.sessions import OwnerDenied
 
 CURRENT_CONFIG={"heartbeat_interval_ms":HEARTBEAT_MS,"health_timeout_ms":HEALTH_TIMEOUT_MS}
@@ -24,10 +25,12 @@ class ServerDiagnostics:
                 "WHERE operations.target=? AND operations.org=? AND operations.event=? ORDER BY audit.seq DESC LIMIT 25",
                 (target,session.org,session.event)).fetchall()
             status=child.status()
-            return {"target_id":target,"worker_status":status,"uptime_seconds":child.uptime(),"maintenance_status":
+            report={"target_id":target,"worker_status":status,"uptime_seconds":child.uptime(),"maintenance_status":
                     "stopped" if status=="stopped" else "unknown" if status!="running" else "not-in-maintenance",
                     "configuration":dict(CURRENT_CONFIG),"events":[{"state":state,"at_epoch":stamped}
                     for state,stamped in rows if state in ALLOWED_STATES]}
+        report["host_sample"]=sample_host(child.root,session.org,session.event,clock=self.actions.clock)
+        return report
 
     def config_preview(self,session,target,proposed):
         self.actions._target(target,session.org,session.event)
