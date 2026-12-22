@@ -1,9 +1,10 @@
 {
   "files": {
     "android": {
-      "native/android/src/main/java/lfc/update/NativeOffer.java": "b560b012fc63d85ce410761fdcf043ce0a837f36f1af92536efcb4b2e24cb19e",
-      "native/android/src/main/java/lfc/update/NativeOfferSource.java": "108300137c31fb74e3d97f8217eb703b569026efa324240afe5ded8e74249d4d",
-      "scripts/update_fixture.py": "d2ef05aa977e04956b5c56a6deffe3f1e7e8cdf83402906205c35ec6130c82ab"
+      "native/android/src/main/java/lfc/update/NativeOffer.java": "e6d29c361e3da115cf8d36dec702ea5dc7ce3a73008c7d7a7ee488fe938a05d3",
+      "native/android/src/main/java/lfc/update/NativeOfferSource.java": "b14c33aa0dcb382e155cc94dffbe7a8ee7c5228fc996f86da56daa3c8232bfc1",
+      "native/android/src/main/java/lfc/update/NativeStage.java": "f1e76fc50e7a2ea910b1fb46f122a7699ec5976ec4881c3ff9e71bf9324f1db0",
+      "scripts/update_fixture.py": "7c7eabcd8d93774e86c378ff4c713a30d9c56213107b068c6b024fee4cd4fe49"
     },
     "windows": {
       "native/windows/update/update_cng.cpp": "f95dd1f22a1480636e409b84fa4f6d551c2b78e9693f0b70677263e2e336a934",
@@ -14,10 +15,10 @@
       "native/windows/update/update_source.hpp": "88cfceed7a1c7181e391edaaf187555e6f71f3b53ee51ad5f67d6565e29a8c9c",
       "native/windows/update/update_winhttp.cpp": "3b3839c5d0501cb6a5984a6b357f61972b7e15a5029e0b9d63ee1cf069165414",
       "native/windows/update/update_winhttp.hpp": "cadc2723972c651210880ba7d8d582f342f020e7e9d70fd9abd0a0c193cc297a",
-      "scripts/update_fixture.py": "d2ef05aa977e04956b5c56a6deffe3f1e7e8cdf83402906205c35ec6130c82ab"
+      "scripts/update_fixture.py": "7c7eabcd8d93774e86c378ff4c713a30d9c56213107b068c6b024fee4cd4fe49"
     }
   },
   "provider": "LFC-Foundation",
-  "provider_commit": "5c1b4f4cdc426f113b734c5b6f82d95749dd8289",
-  "provider_version": "0.1.0-dev.27"
+  "provider_commit": "f4073865bbc28199026bd06ea72997a9f838638f",
+  "provider_version": "0.1.0-dev.28"
 }

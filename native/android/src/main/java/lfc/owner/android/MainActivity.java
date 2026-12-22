@@ -23,7 +23,7 @@ import lfc.owner.android.api.OwnerClient;
 
 /** Dedicated owner APK. No browser, staff identity, offline privileged actions or production origin. */
 public final class MainActivity extends Activity {
-    private static final String[] COMMANDS={"List registered targets","Target health/version","Server diagnostics","Server config preview (interval,timeout)","Server start preview","Server stop preview","Server restart preview","Application status","Application update preview (SHA-256)","Database status","Database backup preview","Database restore preview (snapshot UUID)","Database migration preview (snapshot UUID)","Refresh owner session","Ecosystem summary (read-only)","Host updater status (read-only)","Check signed owner update offer"};
+    private static final String[] COMMANDS={"List registered targets","Target health/version","Server diagnostics","Server config preview (interval,timeout)","Server start preview","Server stop preview","Server restart preview","Application status","Application update preview (SHA-256)","Database status","Database backup preview","Database restore preview (snapshot UUID)","Database migration preview (snapshot UUID)","Refresh owner session","Ecosystem summary (read-only)","Host updater status (read-only)","Check signed owner update offer","Stage signed test APK (no install)"};
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private volatile boolean active;
     private boolean busy,connected,closing;
@@ -93,6 +93,14 @@ public final class MainActivity extends Activity {
             catch(Exception failure){next.close(false);throw failure;}
         },true);
     }
+    private java.nio.file.Path privateStageRoot()throws java.io.IOException{
+        java.nio.file.Path root=getFilesDir().toPath().resolve("native-update-test");
+        if(!java.nio.file.Files.exists(root,java.nio.file.LinkOption.NOFOLLOW_LINKS)){
+            java.nio.file.Files.createDirectory(root,java.nio.file.attribute.PosixFilePermissions.asFileAttribute(
+                java.nio.file.attribute.PosixFilePermissions.fromString("rwx------")));
+        }
+        return root.toAbsolutePath();
+    }
     private void readOrPreview(){
         final int choice=command.getSelectedItemPosition();final String t=target.getText().toString(),o=op.getText().toString(),a=arg.getText().toString();
         work(()->{
@@ -105,7 +113,7 @@ public final class MainActivity extends Activity {
                 case 7:row=client.applicationStatus(t);break;case 8:row=client.applicationPreview(o,t,a);break;
                 case 9:row=client.databaseStatus(t);break;case 10:row=client.databasePreview(o,t,"backup",null);break;
                 case 11:case 12:row=client.databasePreview(o,t,choice==11?"restore":"migrate",a);break;
-                case 13:row=client.status();break;case 14:row=client.summaryStatus();break;case 15:return client.updateStatus();case 16:return FixtureUpdateConfig.check();default:throw new IllegalArgumentException();
+                case 13:row=client.status();break;case 14:row=client.summaryStatus();break;case 15:return client.updateStatus();case 16:return FixtureUpdateConfig.check();case 17:return FixtureUpdateConfig.enabled()?FixtureUpdateConfig.stage(privateStageRoot()):"No approved test update channel configured.";default:throw new IllegalArgumentException();
             }
             String result=row.toString();if(isPreview)preview=result;return result;
         },false);
