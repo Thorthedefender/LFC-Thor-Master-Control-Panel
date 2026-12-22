@@ -72,6 +72,17 @@ def run(candidate):
                     assert code==200 and result["state"]=="completed" and result["after"]==expected,result
                     assert call("windows","server-execute",payload)==(200,result)
                     assert call("windows","target-status",{"session":ws,"target_id":target})[1]["status"]==health
+                code,diag=call("windows","server-diagnostics",{"session":ws,"target_id":target})
+                assert code==200 and diag["worker_status"]=="running" and 0<=diag["uptime_seconds"] and len(diag["events"])<=25
+                assert all(set(e)=={"state","at_epoch"} for e in diag["events"])
+                assert call("windows","server-diagnostics",{"session":ws,"target_id":other})[0]==403
+                assert call("android","server-diagnostics",{"session":ws,"target_id":target})[0]==403
+                payload={"session":ws,"target_id":target,"proposed":{"heartbeat_interval_ms":200,"health_timeout_ms":2000}}
+                code,change=call("windows","server-config-preview",payload)
+                assert code==200 and change["requires_restart"] and not change["applied"] and len(change["digest"])==64
+                assert call("windows","server-config-preview",{**payload,"proposed":{"heartbeat_interval_ms":True,"health_timeout_ms":2000}})[0]==403
+                assert call("windows","server-config-preview",{**payload,"proposed":{"heartbeat_interval_ms":200,"health_timeout_ms":50}})[0]==403
+                assert call("windows","server-diagnostics",{"session":ws,"target_id":target})[1]["configuration"]==diag["configuration"]
                 assert call("windows","execute",{"session":ws})[0]==404
                 assert call("windows","revoke",{"session":ws})==(200,{"state":"revoked"})
                 assert call("windows","session-status",{"session":ws})[0]==403

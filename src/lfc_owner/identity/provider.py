@@ -4,9 +4,10 @@ from importlib.resources import files
 from .sessions import OwnerSessions,OwnerDenied,CLIENTS
 from ..targets.inventory import TargetInventory
 from ..targets.actions import ServerActions
+from ..targets.server_diagnostics import ServerDiagnostics
 
-ROUTE=re.compile(r"/owner/v1/(windows|android)/orgs/([a-f0-9-]{36})/events/([a-f0-9-]{36})/devices/([a-f0-9-]{36})/(enroll|session-open|session-status|step-up|session-close|revoke|targets-list|target-status|server-preview|server-approve|server-execute)")
-FIELDS={"enroll":set(),"session-open":set(),"session-status":{"session"},"step-up":{"session"},"session-close":{"session"},"revoke":{"session"},"targets-list":{"session"},"target-status":{"session","target_id"},"server-preview":{"session","operation_id","target_id","action"},"server-approve":{"session","operation_id","digest"},"server-execute":{"session","operation_id","digest"}}
+ROUTE=re.compile(r"/owner/v1/(windows|android)/orgs/([a-f0-9-]{36})/events/([a-f0-9-]{36})/devices/([a-f0-9-]{36})/(enroll|session-open|session-status|step-up|session-close|revoke|targets-list|target-status|server-preview|server-approve|server-execute|server-diagnostics|server-config-preview)")
+FIELDS={"enroll":set(),"session-open":set(),"session-status":{"session"},"step-up":{"session"},"session-close":{"session"},"revoke":{"session"},"targets-list":{"session"},"target-status":{"session","target_id"},"server-preview":{"session","operation_id","target_id","action"},"server-approve":{"session","operation_id","digest"},"server-execute":{"session","operation_id","digest"},"server-diagnostics":{"session","target_id"},"server-config-preview":{"session","target_id","proposed"}}
 METHODS={"enroll":"enroll","session-open":"open","session-status":"status","step-up":"step_up","session-close":"close","revoke":"revoke"}
 
 
@@ -19,6 +20,7 @@ class OwnerIdentityProvider:
         if inventory is not None and type(inventory) is not TargetInventory:raise ValueError("Explicit registered test inventory required")
         if actions is not None and type(actions) is not ServerActions:raise ValueError("Explicit isolated test action provider required")
         self.sessions,self.inventory,self.actions=sessions,inventory,actions
+        self.diagnostics=ServerDiagnostics(actions) if actions else None
 
     def invoke(self,path,token,body):
         route=ROUTE.fullmatch(path)
@@ -28,6 +30,11 @@ class OwnerIdentityProvider:
         try:
             args=(client,token,org,event,device)
             if "session" in body:args+= (body["session"],)
+            if command in ("server-diagnostics","server-config-preview"):
+                if self.diagnostics is None:return 503,{"code":"UNAVAILABLE"}
+                scope="owner.server.diagnostics" if command=="server-diagnostics" else "owner.server.config-preview"
+                _,row=self.sessions.require_server_action(*args,scope)
+                return 200,(self.diagnostics.report(row,body["target_id"]) if command=="server-diagnostics" else self.diagnostics.config_preview(row,body["target_id"],body["proposed"]))
             if command in ("server-preview","server-approve","server-execute"):
                 if self.actions is None:return 503,{"code":"UNAVAILABLE"}
                 p,row=self.sessions.require_server_action(*args,"owner.server."+command.split("-")[1])

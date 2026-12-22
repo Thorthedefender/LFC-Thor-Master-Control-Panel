@@ -119,7 +119,7 @@ class OwnerSessions:
         return {"state":"fresh","auth_time_epoch":p.auth_time,"owner_operations_enabled":False}
 
     def require_server_action(self,client,token,org,event,device,secret,scope):
-        if scope not in ("owner.server.preview","owner.server.approve","owner.server.execute"):raise OwnerDenied("Unsupported action scope")
+        if scope not in ("owner.server.preview","owner.server.approve","owner.server.execute","owner.server.diagnostics","owner.server.config-preview"):raise OwnerDenied("Unsupported action scope")
         p,row,_=self._session(client,token,org,event,device,secret,scope)
         return p,row
 

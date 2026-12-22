@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Transaction 004 native owner identity, diagnostics, registered inventory and isolated test worker lifecycle. No live privileged access or production connections.
+**Development status:** Transaction 004.01 native owner identity, diagnostics, registered inventory and isolated test worker lifecycle. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -38,3 +38,7 @@ Registered test target inventory and read-only status through the same scoped ow
 ## Development 0.1.0-dev.4 — Transaction 004
 
 The isolated owner fixture now supports typed start, stop and restart for one disposable fixed heartbeat worker. Preview binds exact operation, scope, before-state and expiry; explicit fresh MFA approval and execution are separate commands. SQLite records transitions before action, stable-ID replay and crash-unknown reconciliation; guest/other client and arbitrary targets are denied. No real host service adapter, deployment or arbitrary shell. Run `python tests/server_actions.py candidate`, `python tests/owner_identity.py candidate`, and smoke/policy/targets tests. [004 evidence](docs/transactions/004-SERVER_ACTIONS.md). Next: isolated application and database lifecycle.
+
+## Development 0.1.0-dev.5 — Transaction 004.01
+
+Scoped server diagnostics expose actual managed-worker uptime/status and the most recent 25 redacted synthetic transition events, not raw logs or filesystem access. Typed configuration preview checks exact heartbeat and health timeout fields against test bounds, reports restart impact and produces a digest without applying any mutation. [004.01 evidence](docs/transactions/004.01-SERVER_DIAGNOSTICS.md). Next: application controls.
