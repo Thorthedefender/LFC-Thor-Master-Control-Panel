@@ -2,6 +2,7 @@
 #include "operation_journal.hpp"
 #include "presentation.hpp"
 #include "update_status.hpp"
+#include "host_sample.hpp"
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -37,6 +38,11 @@ int main(int argc,char** argv){
             std::ifstream in(argv[2]);std::string raw((std::istreambuf_iterator<char>(in)),{});
             if(!in||raw.size()>16384)throw std::runtime_error("Invalid fixture");
             std::cout<<update_status_text(parse_json(raw),argv[3],argv[4],100);return 0;
+        }
+        if(argc==6&&std::string(argv[1])=="validate-host-json"){
+            std::ifstream in(argv[2]);std::string raw((std::istreambuf_iterator<char>(in)),{});
+            if(!in||raw.size()>16384)throw std::runtime_error("Invalid fixture");
+            std::cout<<server_diagnostics_text(parse_json(raw),argv[3],argv[4],argv[5],100);return 0;
         }
         if(argc!=8)throw std::runtime_error("Expected local fixture args");
         CurlTransport connection(argv[1],argv[2]);OwnerClient client(connection,{argv[3],argv[4],argv[5]},read_proof(argv[6]));
@@ -95,7 +101,7 @@ int main(int argc,char** argv){
         auto duplicate=inventory;auto& duplicate_rows=std::get<Array>(std::get<Object>(duplicate.value).at("targets").value);duplicate_rows.push_back(duplicate_rows.front());
         bool duplicate_denied=false;try{presentation::targets(duplicate);}catch(...){duplicate_denied=true;}if(!duplicate_denied)throw std::runtime_error("Duplicate target accepted");
         if(field(client.target_status(server),"status")!="ready")throw std::runtime_error("Server unavailable");
-        client.server_diagnostics(server);client.server_config(server,200,2000);
+        auto diagnostics=client.server_diagnostics_display(server);if(diagnostics.find("OS-visible test host resources")==std::string::npos||diagnostics.find("Load average (1/5/15 min")==std::string::npos)throw std::runtime_error("Host sample unavailable");client.server_config(server,200,2000);
         client.step_up();client.server_preview("11111111-1111-4111-8111-111111111111",server,"restart");
         state(client.approve(),"approved");auto result=client.execute();state(result,"completed");if(encode_json(result)!=encode_json(client.execute()))throw std::runtime_error("Replay mismatch");
         auto info=client.application_status(app);auto candidates=presentation::candidates(info);if(candidates.size()!=2)throw std::runtime_error("Candidate count");

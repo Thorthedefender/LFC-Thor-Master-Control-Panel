@@ -42,6 +42,10 @@ public final class PortableMain {
                 byte[] raw=Files.readAllBytes(Paths.get(a[1]));if(raw.length>16384)throw new IllegalArgumentException();
                 System.out.println(UpdateStatus.render(row(Json.parse(raw)),a[2],a[3],100));return;
             }
+            if(a.length==5&&"validate-host-json".equals(a[0])){
+                byte[] raw=Files.readAllBytes(Paths.get(a[1]));if(raw.length>16384)throw new IllegalArgumentException();
+                System.out.println(lfc.owner.android.api.HostSample.render(row(Json.parse(raw)),a[2],a[3],a[4],100));return;
+            }
             if(a.length!=7)throw new IllegalArgumentException();
             String certificate=Base64.getEncoder().encodeToString(Files.readAllBytes(Paths.get(a[1])));
             String proof=new String(Files.readAllBytes(Paths.get(a[5])),StandardCharsets.US_ASCII);
@@ -69,7 +73,7 @@ public final class PortableMain {
                 System.out.println("Android owner summary "+expected+" passed");return;
             }
             Map<String,Object> list=client.targets();if(lfc.owner.android.api.OwnerPresentation.targets(list).size()!=3)throw new IllegalStateException("Target display unavailable");String server=target(list,"server"),app=target(list,"application"),db=target(list,"database");
-            client.targetStatus(server);client.serverDiagnostics(server);client.serverConfig(server,200,2000);
+            client.targetStatus(server);String diagnostic=client.serverDiagnosticsDisplay(server);if(!diagnostic.contains("OS-visible test host resources")||!diagnostic.contains("Load average (1/5/15 min"))throw new IllegalStateException("Host sample unavailable");client.serverConfig(server,200,2000);
             client.stepUp();client.serverPreview(op(),server,"restart");state(client.approve(),"approved");Map<String,Object> receipt=client.execute();state(receipt,"completed");if(!receipt.equals(client.execute()))throw new IllegalStateException();
             Map<String,Object> info=client.applicationStatus(app);if(lfc.owner.android.api.OwnerPresentation.candidates(info).size()!=2)throw new IllegalStateException("Candidate display unavailable");String good=null,bad=null;
             for(Object o:(List<?>)info.get("candidates")){Map<String,Object> release=row(o);if("0.2.0-test".equals(release.get("version")))good=(String)release.get("sha256");if("0.3.0-test".equals(release.get("version")))bad=(String)release.get("sha256");}

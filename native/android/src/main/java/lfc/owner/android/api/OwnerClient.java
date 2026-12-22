@@ -111,6 +111,7 @@ public final class OwnerClient {
         if(!target.equals(text(row,"target_id")))throw denied();return row;
     }
     public Map<String,Object> serverDiagnostics(String target)throws IOException{return call("server-diagnostics",fields("target_id",OwnerTransport.id(target)));}
+    public String serverDiagnosticsDisplay(String target)throws IOException{return HostSample.render(serverDiagnostics(target),org,event,target,clock.getAsLong());}
     public Map<String,Object> serverConfig(String target,long interval,long timeout)throws IOException{
         if(interval<50||interval>500||timeout<500||timeout<interval*4||timeout>5000)throw denied();
         return call("server-config-preview",fields("target_id",OwnerTransport.id(target),"proposed",fields("heartbeat_interval_ms",interval,"health_timeout_ms",timeout)));
