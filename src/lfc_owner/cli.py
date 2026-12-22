@@ -19,6 +19,7 @@ def main():
     parser.add_argument("--test-tls-key", type=Path)
     parser.add_argument("--test-summary-config",type=Path)
     parser.add_argument("--test-update-status-config",type=Path)
+    parser.add_argument("--test-proof-directory",type=Path,help="Explicit private empty local directory for synthetic owner proof renewal.")
     parser.add_argument("command", choices=("doctor", "serve", "owner-fixture"))
     args = parser.parse_args()
     if not 0 <= args.port <= 65535:
@@ -51,7 +52,8 @@ def main():
                     if args.command!="owner-fixture":raise ValueError("Update status requires explicit test owner fixture")
                     from .updates.gateway import load_fixture_config
                     updates=load_fixture_config(args.test_update_status_config)
-                fixture=owner_fixture(config,policy,summary=summary,updates=updates) if args.command=="owner-fixture" else nullcontext((None,{}))
+                if args.test_proof_directory is not None and args.command!="owner-fixture":raise ValueError("Local test proof renewal requires owner-fixture")
+                fixture=owner_fixture(config,policy,summary=summary,updates=updates,proof_directory=args.test_proof_directory) if args.command=="owner-fixture" else nullcontext((None,{}))
                 with fixture as (owner,metadata), LocalServer(args.port, runtime, policy,owner=owner) as server:
                     print(json.dumps({"service": SERVICE, "host": "127.0.0.1", "port": server.server_port,
                                       "transport": "https", "profile": "test", **metadata}), flush=True)
