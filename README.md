@@ -1,13 +1,15 @@
 # LFC-Thor-Master-Control-Panel
 
-Owner-only administration and oversight for Louisiana Furry Convention, LLC's interconnected LFC systems. Thor approved both a native Windows application and private browser interface on 2026-12-22. One shared LFC-owned control service and authorization/audit contract; neither UI is an independent source of truth.
+Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Transaction 000 scope baseline. No functional control panel, production connection or live privileges are enabled. [Operating charter](https://github.com/Thorthedefender/LFC-Foundation/blob/main/docs/LFC_DOT_OPERATING_CHARTER.md).
+**Development status:** Transaction 000.01 scope baseline. No runtime, live privileged access or production connections yet.
 
-- Surface service health, versions, event status, reconciliation and bounded operational summaries through owning provider APIs.
-- Separate, freshly authenticated owner realm and explicit event/org scopes; ordinary staff and attendee credentials never authorize this panel.
-- Keep real secrets, private records and live deployment out of this public source repository.
-- All privileged changes must be narrowly typed, auditable, idempotent, previewable and performed by the owning service. Owner approval remains mandatory for production deployment, destructive operations, financial commitments and live payments. No arbitrary command execution.
-- Apply Rules 1 and 1.1; modular LFC-owned code, standard audited crypto/OS APIs, pinned transitional dependencies and local tests. No GitHub Actions without Thor's prior approval.
+- Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
+- Application: version/configuration validation, synthetic update/restart/rollback and health.
+- Database: integrity, schema/migration preview, encrypted backup and isolated restore/recovery; no arbitrary SQL or direct cross-service database access.
+- Native Windows/Android: distinct owner client audiences, MFA/step-up, scopes and secure OS custody; typed previews and audited operations with stable IDs.
+- Production deployment, destructive actions, live funds, real privileges/enrollment and official signing remain separately gated. No GitHub Actions without Thor's approval.
 
-See the [build/scope plan](docs/BUILD_SCOPE_PLAN.md) and [Transaction 000 evidence](docs/transactions/000-SCOPE.md). Product acceptance remains with Thor.
+[Build/scope plan](docs/BUILD_SCOPE_PLAN.md) | [Initial scope](docs/transactions/000-SCOPE.md) | [Owner amendment](docs/transactions/000.01-NATIVE_MANAGEMENT.md) | [Operating charter](https://github.com/Thorthedefender/LFC-Foundation/blob/main/docs/LFC_DOT_OPERATING_CHARTER.md)
+
+Follow Rules 1/1.1 and modular source, synthetic fixtures, exact upstream pins, local tests, reviewed changes and rollback evidence. Thor retains final product authority.
