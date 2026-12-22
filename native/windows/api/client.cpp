@@ -61,6 +61,7 @@ void OwnerClient::sign_out(bool revoke)noexcept{
 Json OwnerClient::summary_status(){
     auto body=call("summary-status",{});auto& root=body.as<Object>();
     auto overall=string_field(body,"status");
+    auto sampled=root.at("sampled_at_epoch").as<std::int64_t>();const auto clock=now();if(sampled<clock-30||sampled>clock+5)deny();
     if(string_field(body,"org_id")!=scope_.org||string_field(body,"event_id")!=scope_.event||
        (overall!="ready"&&overall!="partial"&&overall!="unavailable"))deny();
     auto& providers=root.at("providers").as<Object>();
