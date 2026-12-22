@@ -1,0 +1,7 @@
+{
+  "profile": "test",
+  "foundation_version": "0.1.0-dev.21",
+  "service": {"name":"lfc-thor-master-control-panel-0.1.0-dev.9.pyz","version":"0.1.0-dev.9","source_commit":"a5944d03325048d4bdcc8f89d82c7aae8b49e9cf","sha256":"a110becbc4815063d335f52e6837a28bb15398073e759627325ea21f57d7b23a"},
+  "windows": {"name":"lfc-owner-windows-0.1.0-dev.3.exe","version":"0.1.0-dev.3","source_commit":"94c748560a0e92cbdab2a4906b86591ba7a850ee","sha256":"46a1bf025c5aeebf45614b51d49db0ad48afbcc7303f0b9bb7e2b3ee9660bbd1"},
+  "android": {"name":"lfc-owner-android-0.1.0-dev.3-unsigned.apk","version":"0.1.0-dev.3","source_commit":"94c748560a0e92cbdab2a4906b86591ba7a850ee","sha256":"36ae70dcc2babd631b6a39def53f126e4e04952f0b10eafd1ab28468d4511500"}
+}

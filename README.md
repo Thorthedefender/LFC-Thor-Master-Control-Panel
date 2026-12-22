@@ -90,3 +90,7 @@ Hardens the isolated server lifecycle API: exact preview now binds the actual wo
 ## Transaction 010.02 — Exact hardened owner native builds dev.3
 
 Windows and Android native owner dev.3 clients pin exact Master dev.9 contract v1.7.0 and verify before/after worker-generation receipts in addition to exact operation/scope/digest. Both actual portable native workflows, same three-service TLS summary/partial tests and repeated byte-identical x64 PE/API35 APK builds passed. Previous dev.2/dev.8 rollback artifacts unchanged. [010.02 evidence](docs/transactions/010.02-NATIVE_HARDENED_PARITY.md). Next: signed test release packaging and coordinated updater; physical acceptance still pending.
+
+## Transaction 011.01 — Exact signed owner test package
+
+Pack the actual service dev.9, native owner EXE/APK dev.3 and exact LLVM license notice using `scripts/test_owner_package.py` (explicit `pack`, `verify`, `stage` commands). Separate disposable Ed25519 test manifest, exact reviewed commit/hash pins and independently supplied public-key verification; no silent install or official signing. `tests/owner_package.py` verifies exact files, protected staging and signature/member modification denial. [011.01 evidence](docs/transactions/011.01-OWNER_TEST_PACKAGE.md). Coordinated all-seven signed release/updater remains in Foundation; actual Windows/Android acceptance, key custody, approved network and production rollout still separate.
