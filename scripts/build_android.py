@@ -7,8 +7,9 @@ import base64,json,os,re,shutil,subprocess,sys,tempfile
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"src"))
 from lfc_owner.consume_pin import parse_pin,verify_pin
-from update_fixture import java_source
+from update_fixture_android import java_source
 from update_source_pin import verify_update_sources
+from bench_source_pin import verify_bench_source
 
 def jar(classes,target):
     with ZipFile(target,"x") as z:
@@ -39,6 +40,7 @@ def config_source(fixture):
 def build(candidate,provider,out,mode,sdk=None,fixture=None,update_fixture=None):
     verify_pin(candidate.absolute(),parse_pin((ROOT/"src/lfc_owner/foundation-pin.json").read_bytes(),"LFC-Thor-Master-Control-Panel"))
     verify_update_sources(ROOT,"android")
+    verify_bench_source(ROOT)
     pin=json.loads((ROOT/"config/owner-android-pin.json").read_text())
     if sha256(provider.read_bytes()).hexdigest()!=pin["provider_sha256"]:raise ValueError("Wrong owner service")
     with ZipFile(provider) as z:contract=z.read("lfc_owner/identity/owner-session-v1.json")
@@ -50,9 +52,9 @@ def build(candidate,provider,out,mode,sdk=None,fixture=None,update_fixture=None)
     obj=json.loads(contract)
     if obj["version"]!=pin["contract_version"] or obj["client_audiences"]["android"]!=pin["audience"] or obj["profile"]!="test" or obj["owner_operations_enabled"]:raise ValueError("Invalid native owner contract")
     out=out.absolute();out.mkdir(parents=True,exist_ok=True)
-    target=out/("lfc-owner-android-portable-0.1.0-dev.6.jar" if mode=="portable" else "lfc-owner-android-0.1.0-dev.6-unsigned.apk")
+    target=out/("lfc-owner-android-portable-0.1.0-dev.7.jar" if mode=="portable" else "lfc-owner-android-0.1.0-dev.7-unsigned.apk")
     if target.exists():raise ValueError("Use empty artifact destination")
-    source=ROOT/"native/android/src";common=sorted((source/"main/java/lfc/owner/android/api").glob("*.java"))+sorted((source/"main/java/lfc/update").glob("*.java"))
+    source=ROOT/"native/android/src";common=sorted((source/"main/java/lfc/owner/android/api").glob("*.java"))+sorted((source/"main/java/lfc/update").glob("*.java"))+[source/"main/java/lfc/bench/BenchProfile.java"]
     with tempfile.TemporaryDirectory(prefix="lfc-owner-android-") as temp:
         work=Path(temp);classes=work/"classes";classes.mkdir();args=["-source","8","-target","8","-Xlint:all,-options","-Werror"]
         if mode=="portable":

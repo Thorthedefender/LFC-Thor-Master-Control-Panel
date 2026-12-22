@@ -21,12 +21,13 @@ final class OwnerDeviceVault {
     private final SharedPreferences prefs;
     private final String scope,alias;
     final String device;
-    OwnerDeviceVault(Context context,String origin,String org,String event,String ca)throws Exception{
+    OwnerDeviceVault(Context context,String origin,String org,String event,String ca)throws Exception{this(context,origin,org,event,ca,null);}
+    OwnerDeviceVault(Context context,String origin,String org,String event,String ca,String selected)throws Exception{
         prefs=context.getSharedPreferences("lfc-owner-test-vault",Context.MODE_PRIVATE);
-        scope=hash(origin+"|"+org+"|"+event+"|"+hash(ca));
+        scope=hash(origin+"|"+org+"|"+event+"|"+hash(ca)+(selected==null?"":"|"+selected));
         String found=prefs.getString(scope+"-device",null);
-        if(found==null){found=UUID.randomUUID().toString();if(!prefs.edit().putString(scope+"-device",found).commit())throw new IllegalStateException("Device storage unavailable");}
-        UUID.fromString(found);device=found;alias="lfc-owner-test-"+hash(scope+"|"+device);
+        if(found==null){found=selected==null?UUID.randomUUID().toString():selected;if(!prefs.edit().putString(scope+"-device",found).commit())throw new IllegalStateException("Device storage unavailable");}
+        UUID.fromString(found);if(selected!=null&&!found.equals(selected))throw new IllegalStateException("Owner profile device mismatch");device=found;alias="lfc-owner-test-"+hash(scope+"|"+device);
     }
     private static String hash(String s)throws Exception{
         byte[] data=MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8));
