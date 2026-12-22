@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Transaction 001 development diagnostic service. No live privileged access or production connections.
+**Development status:** Transaction 002 native owner identity and diagnostic service. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -26,3 +26,7 @@ PYTHONPATH=src python -m lfc_owner --foundation-candidate /path/to/candidate --c
 ```
 
 Use a disposable test certificate for IP 127.0.0.1 and an owner-only key in a protected local directory. Never copy real keys into Git. The actual diagnostic endpoints are `/healthz` and `/readyz`; any management action, credential or unexpected route is denied. Source/package exact build, test TLS, readiness failure and tamper denial verified. See [001 evidence](docs/transactions/001-CONTROL_SERVICE.md). Next: explicit native owner identity and proof isolation; no production enrollment or deployment.
+
+## Development 0.1.0-dev.2 — Transaction 002
+
+Exact Foundation dev.20 separate owner-proof package. Explicit local owner fixture supports Windows and Android exclusive MFA proofs, device enrollment, scoped short sessions, step-up freshness, logout/revoke and management denial. Use `owner-fixture` instead of `serve` in the test TLS command above; it prints only temporary proof file paths and scoped org/event metadata. No real issuer or unmanaged action route. Run `python tests/owner_policy.py candidate` and `python tests/owner_identity.py candidate`; see [002 evidence](docs/transactions/002-OWNER_IDENTITY.md).

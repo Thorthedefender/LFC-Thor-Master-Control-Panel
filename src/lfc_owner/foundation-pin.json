@@ -1,27 +1,28 @@
 {
   "artifacts": [
     {
-      "name": "lfc-foundation-0.1.0-dev.19.pyz",
-      "sha256": "841ebcdf3d7acd94fa5f16ad6e1c353ba67b743f4a323ef311a34c5e93fcb69f",
-      "size": 260520
+      "name": "lfc-foundation-0.1.0-dev.20.pyz",
+      "sha256": "cfded3c8a2d95ee2a596ceb5db9f738bb5a6f87a77e464c947e920feff9aae67",
+      "size": 267537
     },
     {
-      "name": "lfc-foundation-0.1.0-dev.19-shared.zip",
-      "sha256": "3230a225654f7ed70b5d8b13b6c33e5d832bfe936a013687179639155c5265d4",
-      "size": 100237
+      "name": "lfc-foundation-0.1.0-dev.20-shared.zip",
+      "sha256": "b3b8d99b30515a9ca815753a2d68a97233507d071a69e3151af428278b2b3632",
+      "size": 100742
     }
   ],
   "compatibility_sha256": "b70a1009bbf95b849d55526482fcc8e624ef990be81988efe1a5f69b2edd1024",
   "consumer": "LFC-Thor-Master-Control-Panel",
   "dependencies_sha256": "059dd4a45472de4a20a487a80eea3197def5c531f8cf42b040233a3d8ca981b4",
-  "matrix_sha256": "b380482880430e93967e9d4f4fe0c64a4fa6b87aad1908cedbcb78e9ab439f4a",
+  "matrix_sha256": "d0682162d552a0f6df5852f258507d5277d0b5a19573c8da97b080d2a1ac76b5",
   "provider": "LFC-Foundation",
   "required_capabilities": [
     "python-core",
-    "api-contracts"
+    "api-contracts",
+    "owner-proof"
   ],
   "schema_version": 1,
-  "source_commit": "167ef40e760854ca697d21e002858e77154753a5",
+  "source_commit": "7ce97f50ef97a35da55e1ce3876311b861f85353",
   "status": "development-only",
-  "version": "0.1.0-dev.19"
+  "version": "0.1.0-dev.20"
 }

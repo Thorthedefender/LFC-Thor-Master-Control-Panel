@@ -1,0 +1,24 @@
+{
+  "provider": "LFC-Thor-Master-Control-Panel",
+  "version": "1.0.0",
+  "profile": "test",
+  "route": "/owner/v1/{client}/orgs/{org_id}/events/{event_id}/devices/{device_id}/{command}",
+  "method": "POST",
+  "client_audiences": {
+    "windows": "lfc-owner-windows-api",
+    "android": "lfc-owner-android-api"
+  },
+  "authentication": "fresh exclusive native owner proof, verified MFA and explicit active owner directory; scoped device and local session for protected commands",
+  "commands": {
+    "enroll": [],
+    "session-open": [],
+    "session-status": ["session"],
+    "step-up": ["session"],
+    "session-close": ["session"],
+    "revoke": ["session"]
+  },
+  "owner_operations_enabled": false,
+  "step_up": "fresh owner proof evidence, not a managed operation approval or action token",
+  "device_binding": "exact owner actor, native client, organization, event and active device",
+  "scope": "synthetic only; no production enrollment, browser endpoint or action execution"
+}
