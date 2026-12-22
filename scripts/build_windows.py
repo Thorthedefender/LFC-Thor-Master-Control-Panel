@@ -9,11 +9,14 @@ sys.path.insert(0,str(ROOT/"src"))
 from lfc_owner.consume_pin import parse_pin,verify_pin
 from update_fixture import cpp_source
 from update_source_pin import verify_update_sources
+from windows_bench_source_pin import verify_bench_sources
 
-def build(candidate,provider,out,mode,compiler=None,update_fixture=None):
+def build(candidate,provider,out,mode,compiler=None,update_fixture=None,curl=None):
     upstream=parse_pin((ROOT/"src/lfc_owner/foundation-pin.json").read_bytes(),"LFC-Thor-Master-Control-Panel")
     verify_pin(candidate.absolute(),upstream)
     verify_update_sources(ROOT,"windows")
+    verify_bench_sources(ROOT,curl if mode=="windows" else None)
+    if mode=="windows" and curl is None:raise ValueError("Exact static curl required")
     pin=json.loads((ROOT/"config/owner-windows-pin.json").read_text())
     if sha256(provider.read_bytes()).hexdigest()!=pin["provider_sha256"]:raise ValueError("Wrong provider package")
     with ZipFile(provider) as z:
@@ -26,7 +29,7 @@ def build(candidate,provider,out,mode,compiler=None,update_fixture=None):
     obj=json.loads(contract)
     if obj["version"]!=pin["contract_version"] or obj["client_audiences"]["windows"]!=pin["audience"] or obj["profile"]!="test" or obj["owner_operations_enabled"]:raise ValueError("Owner contract mismatch")
     out=out.absolute();out.mkdir(parents=True,exist_ok=True)
-    artifact=out/("lfc-owner-windows-0.1.0-dev.5.exe" if mode=="windows" else "lfc-owner-windows-portable-0.1.0-dev.5")
+    artifact=out/("lfc-owner-windows-0.1.0-dev.6.exe" if mode=="windows" else "lfc-owner-windows-portable-0.1.0-dev.6")
     if artifact.exists():raise ValueError("Empty build destination required")
     common=["api/client.cpp","api/json.cpp","api/transport_common.cpp","api/update_status.cpp"]
     native=ROOT/"native/windows"
@@ -39,8 +42,9 @@ def build(candidate,provider,out,mode,compiler=None,update_fixture=None):
         version=subprocess.check_output([compiler,"--version"],text=True)
         if tool["llvm"] not in version:raise ValueError("Windows compiler version mismatch")
         src=common+["win32/secure_transport.cpp","win32/vault.cpp","win32/workspace.cpp","win32/main.cpp"]+[f"update/update_{name}.cpp" for name in ("receipt","source","cng","winhttp")]
-        flags+=["-DUNICODE","-D_UNICODE","-D_WIN32_WINNT=0x0A00","-DWINVER=0x0A00"]
-        libraries=["-municode","-mwindows","-static","-luser32","-lwinhttp","-lbcrypt","-ladvapi32","-lgdi32","-Wl,--no-insert-timestamp"]
+        src+=[f"bench/{name}.cpp" for name in ("bench_profile","bench_profile_cng","bench_routes","bench_tls","bench_tls_curl","bench_import")]
+        flags+=["-DCURL_STATICLIB","-I",str(curl.absolute()/"include"),"-DUNICODE","-D_UNICODE","-D_WIN32_WINNT=0x0A00","-DWINVER=0x0A00"]
+        libraries=[str(curl.absolute()/"libcurl.a"),"-municode","-mwindows","-static","-luser32","-lwinhttp","-lbcrypt","-ladvapi32","-lgdi32","-lcrypt32","-lcomdlg32","-lole32","-lsecur32","-lws2_32","-liphlpapi","-Wl,--no-insert-timestamp"]
     else:
         if update_fixture is not None:raise ValueError("Portable requires runtime fixture")
         compiler=compiler or shutil.which("g++")
@@ -56,5 +60,5 @@ def build(candidate,provider,out,mode,compiler=None,update_fixture=None):
     return artifact
 
 if __name__=="__main__":
-    parser=ArgumentParser(description=__doc__);parser.add_argument("--candidate",type=Path,required=True);parser.add_argument("--provider",type=Path,required=True);parser.add_argument("--output-dir",type=Path,required=True);parser.add_argument("--mode",choices=("windows","portable"),required=True);parser.add_argument("--compiler");parser.add_argument("--test-update-config",type=Path)
-    args=parser.parse_args();build(args.candidate,args.provider,args.output_dir,args.mode,args.compiler,args.test_update_config)
+    parser=ArgumentParser(description=__doc__);parser.add_argument("--candidate",type=Path,required=True);parser.add_argument("--provider",type=Path,required=True);parser.add_argument("--output-dir",type=Path,required=True);parser.add_argument("--mode",choices=("windows","portable"),required=True);parser.add_argument("--compiler");parser.add_argument("--test-update-config",type=Path);parser.add_argument("--curl",type=Path)
+    args=parser.parse_args();build(args.candidate,args.provider,args.output_dir,args.mode,args.compiler,args.test_update_config,args.curl)

@@ -80,7 +80,7 @@ Json OwnerClient::application_status(std::string target){require_id(target);retu
 Json OwnerClient::database_status(std::string target){require_id(target);return call("db-status",{{"target_id",Json{target}}});}
 Json OwnerClient::preview(Lane lane,std::string operation,std::string target,Object fields){
     require_id(operation);require_id(target);
-    if(pending_&&(pending_->state=="approved"||pending_->state=="uncertain"||pending_->state=="approval-uncertain"))deny();
+    if(pending_blocks_new())deny();
     pending_.reset();
     fields.emplace("operation_id",Json{operation});fields.emplace("target_id",Json{target});
     auto body=call(lane_name(lane)+"-preview",fields);
