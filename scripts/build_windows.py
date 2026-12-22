@@ -16,12 +16,16 @@ def build(candidate,provider,out,mode,compiler=None):
     with ZipFile(provider) as z:
         contract=z.read("lfc_owner/identity/owner-session-v1.json")
     if sha256(contract).hexdigest()!=pin["contract_sha256"] or contract!=(ROOT/"src/lfc_owner/identity/owner-session-v1.json").read_bytes():raise ValueError("Wrong contract")
+    with ZipFile(provider) as z:extension=z.read("lfc_owner/identity/owner-update-status-v1.json")
+    if sha256(extension).hexdigest()!=pin["update_extension_sha256"] or extension!=(ROOT/"src/lfc_owner/identity/owner-update-status-v1.json").read_bytes():raise ValueError("Wrong update extension")
+    ext=json.loads(extension)
+    if ext["version"]!=pin["update_extension_version"] or ext["command"]!="update-status" or ext["scope"]!="owner.update.read" or ext["operations_enabled"]:raise ValueError("Invalid update contract")
     obj=json.loads(contract)
     if obj["version"]!=pin["contract_version"] or obj["client_audiences"]["windows"]!=pin["audience"] or obj["profile"]!="test" or obj["owner_operations_enabled"]:raise ValueError("Owner contract mismatch")
     out=out.absolute();out.mkdir(parents=True,exist_ok=True)
-    artifact=out/("lfc-owner-windows-0.1.0-dev.3.exe" if mode=="windows" else "lfc-owner-windows-portable-0.1.0-dev.3")
+    artifact=out/("lfc-owner-windows-0.1.0-dev.4.exe" if mode=="windows" else "lfc-owner-windows-portable-0.1.0-dev.4")
     if artifact.exists():raise ValueError("Empty build destination required")
-    common=["api/client.cpp","api/json.cpp","api/transport_common.cpp"]
+    common=["api/client.cpp","api/json.cpp","api/transport_common.cpp","api/update_status.cpp"]
     native=ROOT/"native/windows"
     flags=["-std=c++20","-Wall","-Wextra","-Werror","-O2","-ffile-prefix-map="+str(ROOT)+"=."]
     if mode=="windows":

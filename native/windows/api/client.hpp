@@ -29,6 +29,7 @@ public:
     Json step_up();
     void sign_out(bool revoke=false) noexcept;
     Json summary_status();
+    std::string update_status();
     Json targets();
     Json target_status(std::string target);
     Json server_diagnostics(std::string target);

@@ -43,7 +43,7 @@ final class OwnerTransport {
     }
     @SuppressWarnings("unchecked")
     Map<String,Object> post(String command,String proof,Map<String,Object> data)throws IOException{
-        if(!command.matches("enroll|session-open|session-status|step-up|session-close|revoke|targets-list|target-status|server-preview|server-approve|server-execute|server-diagnostics|server-config-preview|app-status|app-preview|app-approve|app-execute|db-status|db-preview|db-approve|db-execute|summary-status"))throw new IllegalArgumentException("Unknown owner command");
+        if(!command.matches("enroll|session-open|session-status|step-up|session-close|revoke|targets-list|target-status|server-preview|server-approve|server-execute|server-diagnostics|server-config-preview|app-status|app-preview|app-approve|app-execute|db-status|db-preview|db-approve|db-execute|summary-status|update-status"))throw new IllegalArgumentException("Unknown owner command");
         byte[] body=CanonicalRequest.encode(data);HttpsURLConnection conn=(HttpsURLConnection)origin.resolve(base+command).toURL().openConnection(Proxy.NO_PROXY);
         conn.setSSLSocketFactory(tls.getSocketFactory());conn.setInstanceFollowRedirects(false);conn.setConnectTimeout(3000);conn.setReadTimeout(5000);conn.setUseCaches(false);
         conn.setRequestProperty("Accept","application/json");

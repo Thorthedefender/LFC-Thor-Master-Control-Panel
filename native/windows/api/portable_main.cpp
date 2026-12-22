@@ -1,6 +1,8 @@
 #include "client.hpp"
+#include "update_status.hpp"
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <stdexcept>
 using namespace lfc::owner;
 namespace {
@@ -14,10 +16,21 @@ void state(const Json& body,const std::string& wanted){if(field(body,"state")!=w
 }
 int main(int argc,char** argv){
     try{
+        if(argc==5&&std::string(argv[1])=="validate-update-json"){
+            std::ifstream in(argv[2]);std::string raw((std::istreambuf_iterator<char>(in)),{});
+            if(!in||raw.size()>16384)throw std::runtime_error("Invalid fixture");
+            std::cout<<update_status_text(parse_json(raw),argv[3],argv[4],100);return 0;
+        }
         if(argc!=8)throw std::runtime_error("Expected local fixture args");
         CurlTransport connection(argv[1],argv[2]);OwnerClient client(connection,{argv[3],argv[4],argv[5]},read_proof(argv[6]));
         std::string mode=argv[7];client.enroll();client.open();
         if(mode=="deny"){return 3;}
+        if(mode=="update-status"){
+            auto report=client.update_status();
+            if(report.find("Committed sequence 1")==std::string::npos||report.find("owner-service: 0.1.0-dev.9")==std::string::npos||
+               report.find("No installation action.")==std::string::npos)throw std::runtime_error("Update status mismatch");
+            client.sign_out();std::cout<<"Windows owner update status passed\n";return 0;
+        }
         if(mode=="summary"||mode=="summary-partial"){
             auto result=client.summary_status();auto expected=mode=="summary"?"ready":"partial";
             if(field(result,"status")!=expected)throw std::runtime_error("Summary status mismatch");
