@@ -16,7 +16,7 @@ def run(candidate,provider,compiler,curl):
         assert struct.unpack_from("<H",data,offset+4)[0]==0x8664
         assert struct.unpack_from("<H",data,offset+24)[0]==0x20b
         assert struct.unpack_from("<H",data,offset+24+68)[0]==2 # Windows GUI subsystem
-        assert b"CertCreateCertificateChainEngine" in data and b"BCryptVerifySignature" in data
+        assert b"CertCreateCertificateChainEngine" in data and b"BCryptVerifySignature" in data and b"CryptProtectData" in data and b"CryptUnprotectData" in data
         corrupt=work/"bad.pyz";corrupt.write_bytes(provider.read_bytes()+b"changed")
         denied=subprocess.run([sys.executable,str(ROOT/"scripts/build_windows.py"),"--candidate",str(candidate),"--provider",str(corrupt),"--output-dir",str(work/"bad"),"--mode","windows","--compiler",compiler,"--curl",curl],capture_output=True,timeout=10)
         assert denied.returncode!=0

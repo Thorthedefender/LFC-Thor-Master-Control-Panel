@@ -24,6 +24,8 @@ def run(candidate,provider):
                 assert call("windows","deny",bad).returncode==2
                 allowed=call("windows","workflow");assert allowed.returncode==0,allowed
                 print(allowed.stdout.strip())
+                recovered=call("windows","recovery");assert recovered.returncode==0,recovered
+                print(recovered.stdout.strip())
             finally:proc.terminate();assert proc.wait(timeout=10)==0
     print("Owner client wrong audience and wrong CA denied; all typed C++ workflows passed.")
 
