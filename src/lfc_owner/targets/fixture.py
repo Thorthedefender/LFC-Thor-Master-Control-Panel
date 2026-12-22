@@ -2,6 +2,7 @@
 from http.server import HTTPServer,BaseHTTPRequestHandler
 import json,resource,shutil
 from pathlib import Path
+from .application import ManagedApplication
 
 
 class TestTargetServer(HTTPServer):
@@ -17,7 +18,7 @@ class TestTargetServer(HTTPServer):
 
     def report(self):
         disk=shutil.disk_usage(self.root)
-        return {"service":"lfc-test-"+self.kind,"version":"0.1.0-test","profile":"test","ready":self.ready if self.managed is None else self.managed.status()=="running",
+        return {"service":"lfc-test-"+self.kind,"version":self.managed.version() if type(self.managed) is ManagedApplication else "0.1.0-test","profile":"test","ready":self.ready if self.managed is None else self.managed.status()=="running",
                 "resource_sample":{"rss_kib":int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss),
                     "disk_free_bytes":disk.free,"storage_total_bytes":disk.total}}
 

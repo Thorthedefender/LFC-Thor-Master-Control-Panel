@@ -24,6 +24,7 @@ class TargetSpec:
     event:str
     origin:str
     tls:TlsClientPolicy
+    compatible_versions:tuple=()
 
     def __post_init__(self):
         for v in (self.id,self.org,self.event):parse_id(v)
@@ -31,7 +32,10 @@ class TargetSpec:
                 not self.name.isprintable() or not re.fullmatch(r"[a-zA-Z0-9-]{1,80}",self.expected_service) or
                 not re.fullmatch(r"[a-zA-Z0-9.-]{1,80}",self.expected_version) or type(self.origin) is not str or
                 not re.fullmatch(r"https://127\.0\.0\.1:[0-9]{1,5}",self.origin) or
-                not 1<=int(self.origin.rsplit(":",1)[1])<=65535 or type(self.tls) is not TlsClientPolicy):
+                not 1<=int(self.origin.rsplit(":",1)[1])<=65535 or type(self.tls) is not TlsClientPolicy or
+                type(self.compatible_versions) is not tuple or len(self.compatible_versions)>8 or
+                any(type(v) is not str or not re.fullmatch(r"[a-zA-Z0-9.-]{1,80}",v) for v in self.compatible_versions)):
+
             raise ValueError("Invalid fixed synthetic target")
 
 
@@ -47,7 +51,8 @@ class TargetInventory:
 
     def listing(self,org,event):
         return {"targets":[{"target_id":t.id,"kind":t.kind,"name":t.name,"service":t.expected_service,
-                            "expected_version":t.expected_version,"status":"not-probed"} for t in self.targets.values()
+                            "expected_version":t.expected_version,"status":"not-probed",
+                            **({"compatible_versions":[t.expected_version,*t.compatible_versions]} if t.compatible_versions else {})} for t in self.targets.values()
                            if (t.org,t.event)==(org,event)]}
 
     def status(self,org,event,target_id):
@@ -65,7 +70,8 @@ class TargetInventory:
             if (type(metrics) is not dict or set(metrics)!=METRICS or any(type(n) is not int or not 0<=n<=9007199254740991 for n in metrics.values()) or
                     metrics["disk_free_bytes"]>metrics["storage_total_bytes"]):
                 return row
-            row.update(status="incompatible" if value["version"]!=target.expected_version else "ready" if value["ready"] else "not-ready",version=value["version"],compatible=value["version"]==target.expected_version,
+            compatible=value["version"] in (target.expected_version,*target.compatible_versions)
+            row.update(status="incompatible" if not compatible else "ready" if value["ready"] else "not-ready",version=value["version"],compatible=compatible,
                        service=target.expected_service,resource_sample=metrics)
         except (CommunicationError,ValueError,RuntimeError,OSError):
             pass

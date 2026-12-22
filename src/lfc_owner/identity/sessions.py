@@ -123,6 +123,11 @@ class OwnerSessions:
         p,row,_=self._session(client,token,org,event,device,secret,scope)
         return p,row
 
+    def require_app_action(self,client,token,org,event,device,secret,scope):
+        if scope not in ("owner.app.status","owner.app.preview","owner.app.approve","owner.app.execute"):raise OwnerDenied("Unsupported app scope")
+        p,row,_=self._session(client,token,org,event,device,secret,scope)
+        return p,row
+
     def require_target_read(self,client,token,org,event,device,secret):
         self._session(client,token,org,event,device,secret,"owner.target.read")
 
