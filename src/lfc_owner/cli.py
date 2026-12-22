@@ -17,6 +17,7 @@ def main():
     parser.add_argument("--port", type=int, default=0)
     parser.add_argument("--test-tls-cert", type=Path)
     parser.add_argument("--test-tls-key", type=Path)
+    parser.add_argument("--test-summary-config",type=Path)
     parser.add_argument("command", choices=("doctor", "serve", "owner-fixture"))
     args = parser.parse_args()
     if not 0 <= args.port <= 65535:
@@ -39,7 +40,12 @@ def main():
                     raise ValueError("Explicit test profile and test certificate/key required.")
                 policy = TlsServerPolicy(args.test_tls_cert.absolute(), args.test_tls_key.absolute())
                 from .identity.fixture import owner_fixture
-                fixture=owner_fixture(config,policy) if args.command=="owner-fixture" else nullcontext((None,{}))
+                summary=None
+                if args.test_summary_config is not None:
+                    if args.command!="owner-fixture":raise ValueError("Summary requires explicit test owner fixture")
+                    from .summary.gateway import load_fixture_config
+                    summary=load_fixture_config(args.test_summary_config)
+                fixture=owner_fixture(config,policy,summary=summary) if args.command=="owner-fixture" else nullcontext((None,{}))
                 with fixture as (owner,metadata), LocalServer(args.port, runtime, policy,owner=owner) as server:
                     print(json.dumps({"service": SERVICE, "host": "127.0.0.1", "port": server.server_port,
                                       "transport": "https", "profile": "test", **metadata}), flush=True)

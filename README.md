@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Transaction 006 native owner identity, isolated server and application controls, synthetic database backup and migration. No live privileged access or production connections.
+**Development status:** Transaction 009.01 owner controls and pinned cross-provider summaries. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -74,3 +74,7 @@ python tests/android_owner.py candidate master-dev7.pyz /verified/android-sdk
 ```
 
 The exact fixture JSON accepts only `origin`, `org_id`, `event_id`, and `test_ca_file` (one public certificate PEM). The fixture service supplies separate Android proof files; enter only synthetic proof in the masked field. Actual Java TLS and API35 APK build are verified. [008 evidence](docs/transactions/008-ANDROID_OWNER_CLIENT.md). Physical phone/foldable, accessibility, AndroidKeyStore runtime, official signing and approved direct network acceptance remain pending. Next: owning provider summaries and cross-client integration.
+
+## Development 0.1.0-dev.8 — Transaction 009.01
+
+Dedicated read-only owner summary command consumes the exact Staff/Reg dev.20 owning APIs with independent service proofs loaded from owner-only fixture files. The native owner proof is never forwarded, and no cross-service database is read by the panel. Staff event/staffing/application counts and Reg registration/admission/signed synthetic reconciliation totals are minimized, exact-version and scope checked, fresh or explicitly unavailable; mismatched event reference revision/state is visibly partial. Use the optional protected `--test-summary-config` with explicit fixture-only origin/UUID/public certificate and separate proof filenames when running `owner-fixture`. See [009.01 evidence](docs/transactions/009.01-OWNER_SUMMARIES.md) and run `python tests/owner_summary.py candidate staff-dev20.pyz reg-dev20.pyz`. Exact Foundation dev.21. Previous native dev.1 clients stay pinned to independent dev.7; next transaction adds and tests summaries on both native interfaces.
