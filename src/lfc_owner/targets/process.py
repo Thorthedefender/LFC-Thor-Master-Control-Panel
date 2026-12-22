@@ -27,7 +27,7 @@ class ManagedProcess:
     def __init__(self,root):
         self.root=Path(root);self.root.mkdir(mode=0o700)
         self.heartbeat=self.root/"heartbeat"
-        self.child=None;self.started_at=None;self.lock=RLock()
+        self.child=None;self.started_at=None;self.generation=0;self.lock=RLock()
 
     def status(self):
         with self.lock:
@@ -36,6 +36,9 @@ class ManagedProcess:
                 age=time.monotonic()-float(self.heartbeat.read_text(encoding="ascii"))
                 return "running" if 0<=age<=HEALTH_TIMEOUT_MS/1000 else "unhealthy"
             except (OSError,ValueError):return "unhealthy"
+
+    def snapshot(self):
+        with self.lock:return {"status":self.status(),"generation":self.generation}
 
     def uptime(self):
         with self.lock:
@@ -47,6 +50,7 @@ class ManagedProcess:
             self.stop()
             # This is only our disposable directory, not a user workload.
             self.heartbeat.unlink(missing_ok=True)
+            self.generation+=1
             self.child=subprocess.Popen([sys.executable,"-I","-c",_WORKER,str(self.heartbeat),str(os.getpid()),str(HEARTBEAT_MS)],cwd=self.root,
                 stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
             deadline=time.monotonic()+4
@@ -64,6 +68,7 @@ class ManagedProcess:
                 child.terminate()
                 try:child.wait(timeout=3)
                 except subprocess.TimeoutExpired:child.kill();child.wait(timeout=3)
+            if child is not None:self.generation+=1
             self.child=None;self.started_at=None;return "stopped"
 
     def restart(self):

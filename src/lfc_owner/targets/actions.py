@@ -1,5 +1,6 @@
 """Explicit preview/approve/execute ledger for registered isolated service only."""
 from hashlib import sha256
+import json
 from time import time
 from lfc_foundation.config import Config
 from lfc_foundation.values import encode_canonical,parse_id
@@ -21,6 +22,12 @@ class ServerActions(OperationLedger):
             self.targets[identifier]=(parse_id(record[0]),parse_id(record[1]),record[2])
         super().__init__(root,"owner-actions.sqlite3",clock=clock)
 
+    def _view(self,row):
+        value=super()._view(row);before=json.loads(value["before"]);value["before"]=before["status"];value["before_generation"]=before["generation"]
+        if value["after"] is not None:
+            after=json.loads(value["after"]);value["after"]=after["status"];value["after_generation"]=after["generation"]
+        return value
+
     def _target(self,target,org,event):
         entry=self.targets.get(parse_id(target))
         if not entry or entry[:2]!=(org,event):raise OwnerDenied("Unregistered service target")
@@ -36,15 +43,15 @@ class ServerActions(OperationLedger):
             if row:
                 if tuple(row[1:8])!=(p.actor_id,session.client,session.device,session.org,session.event,target,action):raise OwnerDenied("Conflicting operation reuse")
                 return self._view(row)
-            before=child.status()
-            if before not in ("running","stopped"):raise OwnerDenied("Target health uncertain; do not change")
+            before=child.snapshot()
+            if before["status"] not in ("running","stopped"):raise OwnerDenied("Target health uncertain; do not change")
             now=int(self.clock());expiry=min(now+60,session.expires,p.expires_at)
             if expiry<=now:raise OwnerDenied("Expired preview")
             digest=sha256(encode_canonical({**context,"before":before,"expires_at_epoch":expiry})).hexdigest()
             self.db.execute("BEGIN IMMEDIATE")
             try:
                 self.db.execute("INSERT INTO operations VALUES(?,?,?,?,?,?,?,?,?,?,?,'previewed',NULL,?)",
-                    (op,p.actor_id,session.client,session.device,session.org,session.event,target,action,digest,expiry,before,now))
+                    (op,p.actor_id,session.client,session.device,session.org,session.event,target,action,digest,expiry,encode_canonical(before).decode(),now))
                 self._event(op,"previewed");self.db.execute("COMMIT")
             except BaseException:self.db.execute("ROLLBACK");raise
             return self._view(self._get(op))
@@ -55,20 +62,21 @@ class ServerActions(OperationLedger):
             if row[11] in ("completed","failed","unknown"):return self._view(row)
             if row[11]!="approved" or int(self.clock())>=row[9] or not p.step_up_fresh(int(self.clock()),60):raise OwnerDenied("Exact unexpired approval required")
             child=self._target(row[6],session.org,session.event)
-            if child.status()!=row[10]:
-                self._transition(op,"failed",child.status());return self._view(self._get(op))
+            before=json.loads(row[10])
+            if child.snapshot()!=before:
+                self._transition(op,"failed",encode_canonical(child.snapshot()).decode());return self._view(self._get(op))
             # Record executing before touching the fixture; a crash never blindly repeats.
             self._transition(op,"executing")
             try:
                 result={"start":child.start,"stop":child.stop,"restart":child.restart}[row[7]]()
                 expected="stopped" if row[7]=="stop" else "running"
                 if result!=expected or child.status()!=expected:raise RuntimeError("Test readiness mismatch")
-                self._transition(op,"completed",result)
+                self._transition(op,"completed",encode_canonical(child.snapshot()).decode())
             except Exception:
                 try:
-                    if row[10]=="running":child.start()
+                    if before["status"]=="running":child.start()
                     else:child.stop()
                     state=child.status()
-                    self._transition(op,"failed" if state==row[10] else "unknown",state)
+                    self._transition(op,"failed" if state==before["status"] else "unknown",encode_canonical(child.snapshot()).decode())
                 except Exception:self._transition(op,"unknown",None)
             return self._view(self._get(op))
