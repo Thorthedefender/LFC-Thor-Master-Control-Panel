@@ -7,7 +7,7 @@ bool valid_proof(std::string_view s){
     return true;
 }
 bool owner_path(std::string_view s){
-    static const std::regex r(R"(/owner/v1/windows/orgs/[a-f0-9-]{36}/events/[a-f0-9-]{36}/devices/[a-f0-9-]{36}/(enroll|session-open|session-status|step-up|session-close|revoke|targets-list|target-status|server-preview|server-approve|server-execute|server-diagnostics|server-config-preview|app-status|app-preview|app-approve|app-execute|db-status|db-preview|db-approve|db-execute))");
+    static const std::regex r(R"(/owner/v1/windows/orgs/[a-f0-9-]{36}/events/[a-f0-9-]{36}/devices/[a-f0-9-]{36}/(enroll|session-open|session-status|step-up|session-close|revoke|targets-list|target-status|server-preview|server-approve|server-execute|server-diagnostics|server-config-preview|app-status|app-preview|app-approve|app-execute|db-status|db-preview|db-approve|db-execute|summary-status))");
     return std::regex_match(s.begin(),s.end(),r);
 }
 bool local_origin(std::string_view s){

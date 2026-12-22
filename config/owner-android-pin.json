@@ -1,12 +1,12 @@
 {
   "client": "LFC-Thor-Master-Control-Panel-Android",
-  "client_version": "0.1.0-dev.1",
+  "client_version": "0.1.0-dev.2",
   "provider": "LFC-Thor-Master-Control-Panel",
-  "provider_version": "0.1.0-dev.7",
-  "provider_commit": "6808589f0f46e1e2e844364287001793ec466a85",
-  "provider_sha256": "705a295351f72d3c43a2a3fcd7d3db57a390bdecc3a5fea475043e2bc9576776",
-  "contract_version": "1.5.0",
-  "contract_sha256": "fb60f1bdb62c392bce184b911494ba884e1e32e412671210eb6a40096ba78b0f",
+  "provider_version": "0.1.0-dev.8",
+  "provider_commit": "74dd024e919e854b7051fe80d66641bb4f19b959",
+  "provider_sha256": "55368fc4c1e29f0cf6362c794f122c9f0386d4bf9ac43162afb1a3ee68707f62",
+  "contract_version": "1.6.0",
+  "contract_sha256": "848ad0ffd0574d222c2e90fb88e52de408215b7036343425cae42ee3b272b8c1",
   "audience": "lfc-owner-android-api",
   "profile": "test"
 }

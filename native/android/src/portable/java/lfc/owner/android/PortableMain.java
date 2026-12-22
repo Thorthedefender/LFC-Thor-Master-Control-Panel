@@ -28,6 +28,17 @@ public final class PortableMain {
             OwnerClient client=new OwnerClient(a[0],a[2],a[3],a[4],certificate,proof,()->System.currentTimeMillis()/1000L);
             client.enroll();client.open();
             if("deny".equals(a[6]))System.exit(3);
+            if("summary".equals(a[6])||"summary-partial".equals(a[6])){
+                Map<String,Object> result=client.summaryStatus();String expected="summary".equals(a[6])?"ready":"partial";
+                if(!expected.equals(result.get("status")))throw new IllegalStateException("Summary mismatch");
+                Map<String,Object> section=row(row(result.get("providers")).get("LFC-Reg-System"));
+                if("summary".equals(a[6])){
+                    Map<String,Object> finance=row(row(section.get("data")).get("finance"));
+                    if(!Long.valueOf(1001).equals(finance.get("captured_minor"))||!Boolean.TRUE.equals(finance.get("reconciled")))throw new IllegalStateException("Finance mismatch");
+                }else if(section.size()!=1||!"unavailable".equals(section.get("status")))throw new IllegalStateException("Stale data");
+                if(!client.close(false))throw new IllegalStateException("Signout failed");
+                System.out.println("Android owner summary "+expected+" passed");return;
+            }
             Map<String,Object> list=client.targets();String server=target(list,"server"),app=target(list,"application"),db=target(list,"database");
             client.targetStatus(server);client.serverDiagnostics(server);client.serverConfig(server,200,2000);
             client.stepUp();client.serverPreview(op(),server,"restart");state(client.approve(),"approved");Map<String,Object> receipt=client.execute();state(receipt,"completed");if(!receipt.equals(client.execute()))throw new IllegalStateException();
