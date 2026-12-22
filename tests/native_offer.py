@@ -43,6 +43,24 @@ def run(jar,cohort,main,lane):
                 denied=subprocess.run([*base,*args],capture_output=True,text=True,timeout=12)
                 assert denied.returncode==2 and not denied.stdout,denied
                 assert all(path in (prefix+lane+".offer.json",prefix+lane+".offer.p256") for path in requests)
+                # Explicit staging is a separate test action. Restore the exact
+                # lane receipt, then download only its signed artifact name.
+                for suffix in (".offer.json",".offer.p256"):content[lane+suffix]=(cohort/(lane+suffix)).read_bytes()
+                name=row["name"];content[name]=(cohort/name).read_bytes()
+                stage=root/"private-stage";stage.mkdir(mode=0o700)
+                staging=base.copy();staging[4]="--stage"
+                stage_args=["0.1.0-dev.0","0"*64,str(row["sequence"]),str(int(time.time())),str(stage)]
+                requests.clear();staged=subprocess.run([*staging,*stage_args],capture_output=True,text=True,timeout=30)
+                assert staged.returncode==0 and staged.stdout.startswith("verified-test-staging-only"),staged
+                assert next(stage.rglob(name)).read_bytes()==content[name]
+                assert requests==[prefix+lane+".offer.json",prefix+lane+".offer.p256",prefix+name]
+                requests.clear();again=subprocess.run([*staging,*stage_args],capture_output=True,text=True,timeout=30)
+                assert again.returncode==0 and again.stdout.startswith("already-verified-test-staging"),again
+                assert requests==[prefix+lane+".offer.json",prefix+lane+".offer.p256"]
+                bad_dir=root/"private-bad-stage";bad_dir.mkdir(mode=0o700);content[name]=b"x"+content[name][1:]
+                invalid=subprocess.run([*staging,*stage_args[:-1],str(bad_dir)],capture_output=True,text=True,timeout=30)
+                assert invalid.returncode==2 and not list(bad_dir.iterdir()),invalid
+
             finally:server.shutdown();thread.join(3)
-    print("Exact portable "+lane+" app: real signed P-256 metadata, fixed lane and no stale/unsigned bypass passed.")
+    print("Exact portable "+lane+" app: real signed P-256 metadata, fixed lane, exact explicit test staging, immutable repeat and tamper denial passed.")
 if __name__=="__main__":run(Path(sys.argv[1]).absolute(),Path(sys.argv[2]).absolute(),sys.argv[3],sys.argv[4])

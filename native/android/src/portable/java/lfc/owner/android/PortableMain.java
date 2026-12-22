@@ -26,6 +26,12 @@ public final class PortableMain {
     private static String op(){return UUID.randomUUID().toString();}
     public static void main(String[] a){
         try{
+            if(a.length==12&&"--stage".equals(a[0])){
+                NativeOfferSource source=new NativeOfferSource(a[1],a[6],"owner-android",Base64.getEncoder().encodeToString(Files.readAllBytes(Paths.get(a[2]))));
+                NativeOfferSource.StageResult offer=source.stageTest(Paths.get(a[11]).toAbsolutePath(),Files.readAllBytes(Paths.get(a[3])),a[4],a[5],a[7],a[8],Long.parseLong(a[9]),Long.parseLong(a[10]));
+                if(offer.installAllowed())throw new IllegalStateException("Install gate");
+                System.out.println(offer.status+" "+offer.version+" "+offer.sequence);return;
+            }
             if(a.length==11&&"--offer".equals(a[0])){
                 NativeOfferSource source=new NativeOfferSource(a[1],a[6],"owner-android",Base64.getEncoder().encodeToString(Files.readAllBytes(Paths.get(a[2]))));
                 NativeOffer.Verified offer=source.check(Files.readAllBytes(Paths.get(a[3])),a[4],a[5],a[7],a[8],Long.parseLong(a[9]),Long.parseLong(a[10]));

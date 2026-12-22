@@ -50,7 +50,7 @@ def build(candidate,provider,out,mode,sdk=None,fixture=None,update_fixture=None)
     obj=json.loads(contract)
     if obj["version"]!=pin["contract_version"] or obj["client_audiences"]["android"]!=pin["audience"] or obj["profile"]!="test" or obj["owner_operations_enabled"]:raise ValueError("Invalid native owner contract")
     out=out.absolute();out.mkdir(parents=True,exist_ok=True)
-    target=out/("lfc-owner-android-portable-0.1.0-dev.5.jar" if mode=="portable" else "lfc-owner-android-0.1.0-dev.5-unsigned.apk")
+    target=out/("lfc-owner-android-portable-0.1.0-dev.6.jar" if mode=="portable" else "lfc-owner-android-0.1.0-dev.6-unsigned.apk")
     if target.exists():raise ValueError("Use empty artifact destination")
     source=ROOT/"native/android/src";common=sorted((source/"main/java/lfc/owner/android/api").glob("*.java"))+sorted((source/"main/java/lfc/update").glob("*.java"))
     with tempfile.TemporaryDirectory(prefix="lfc-owner-android-") as temp:
