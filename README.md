@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Transaction 000.01 scope baseline. No runtime, live privileged access or production connections yet.
+**Development status:** Transaction 001 development diagnostic service. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -13,3 +13,16 @@ Owner-only management of LFC server, application and database systems. Thor conf
 [Build/scope plan](docs/BUILD_SCOPE_PLAN.md) | [Initial scope](docs/transactions/000-SCOPE.md) | [Owner amendment](docs/transactions/000.01-NATIVE_MANAGEMENT.md) | [Operating charter](https://github.com/Thorthedefender/LFC-Foundation/blob/main/docs/LFC_DOT_OPERATING_CHARTER.md)
 
 Follow Rules 1/1.1 and modular source, synthetic fixtures, exact upstream pins, local tests, reviewed changes and rollback evidence. Thor retains final product authority.
+
+## Development 0.1.0-dev.1 — Transaction 001
+
+Working local diagnostic control service, independently verified Foundation dev.19 pin (exact source 167ef40e760854ca697d21e002858e77154753a5). No owner operations yet: both protected native apps and managed targets are later transactions. Only actual loopback TLS diagnostics under explicit test configuration; no production listener or real control privilege.
+
+```sh
+python scripts/build.py --output-dir dist
+python tests/smoke.py /path/to/foundation-dev19-candidate
+PYTHONPATH=src python -m lfc_owner --foundation-candidate /path/to/candidate --config config/example.json doctor
+PYTHONPATH=src python -m lfc_owner --foundation-candidate /path/to/candidate --config config/example.json --test-tls-cert /path/to/test-cert.pem --test-tls-key /path/to/private-test-key.pem serve
+```
+
+Use a disposable test certificate for IP 127.0.0.1 and an owner-only key in a protected local directory. Never copy real keys into Git. The actual diagnostic endpoints are `/healthz` and `/readyz`; any management action, credential or unexpected route is denied. Source/package exact build, test TLS, readiness failure and tamper denial verified. See [001 evidence](docs/transactions/001-CONTROL_SERVICE.md). Next: explicit native owner identity and proof isolation; no production enrollment or deployment.
