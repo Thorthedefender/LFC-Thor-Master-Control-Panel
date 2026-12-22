@@ -3,6 +3,8 @@ package lfc.owner.android;
 import lfc.owner.android.api.OwnerClient;
 import lfc.owner.android.api.UpdateStatus;
 import lfc.owner.android.api.Json;
+import lfc.update.NativeOffer;
+import lfc.update.NativeOfferSource;
 import java.nio.file.Files;
 import java.nio.file.Paths;
 import java.nio.charset.StandardCharsets;
@@ -24,6 +26,12 @@ public final class PortableMain {
     private static String op(){return UUID.randomUUID().toString();}
     public static void main(String[] a){
         try{
+            if(a.length==11&&"--offer".equals(a[0])){
+                NativeOfferSource source=new NativeOfferSource(a[1],a[6],"owner-android",Base64.getEncoder().encodeToString(Files.readAllBytes(Paths.get(a[2]))));
+                NativeOffer.Verified offer=source.check(Files.readAllBytes(Paths.get(a[3])),a[4],a[5],a[7],a[8],Long.parseLong(a[9]),Long.parseLong(a[10]));
+                if(offer.installAllowed())throw new IllegalStateException("Install gate");
+                System.out.println(offer.status+" "+offer.version+" "+offer.sequence);return;
+            }
             if(a.length==4&&"validate-update-json".equals(a[0])){
                 byte[] raw=Files.readAllBytes(Paths.get(a[1]));if(raw.length>16384)throw new IllegalArgumentException();
                 System.out.println(UpdateStatus.render(row(Json.parse(raw)),a[2],a[3],100));return;
