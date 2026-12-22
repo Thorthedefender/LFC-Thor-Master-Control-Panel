@@ -50,3 +50,15 @@ The registered synthetic application now runs actual fixed, deterministic versio
 ## Development 0.1.0-dev.7 — Transaction 006
 
 Registered synthetic SQLite owning fixture: bounded health/schema/size and backup status, exact AES-GCM encrypted snapshots, verified isolated restores (never overwrite or promote), and a checksummed additive migration requiring a matching current backup. Separate owner database scopes and durable preview/approval/execution audit. No SQL input, raw records, production database, credentials or path from the client. Foundation's existing recovery and migration components remain authoritative. Use the hash-locked Foundation CPython 3.12 Linux x86_64 dependencies in `requirements-offline-linux-x64.lock` (cryptography 50.0.0); obtain target-specific approved wheels separately for ARM. Run `python tests/db_actions.py candidate` and `python tests/owner_identity.py candidate` plus existing regression tests. [006 evidence](docs/transactions/006-DATABASE_CONTROLS.md). Next: dedicated owner native clients.
+
+## Transaction 007 — Dedicated owner Windows client 0.1.0-dev.1
+
+Actual x64 native Win32 GUI (independent of staff-only LFC-Windows), typed Windows-only owner API, async reads/previews and separate approval/execution, explicit exact receipt reconciliation. Only loopback test TLS with normal OS trust; no browser, production access or staff/attendee identity. The masked proof stays in memory by default; explicit remember/load/forget uses Windows Credential Manager under an owner/test/org/event/device label and never stores local session secrets. Enter synthetic fixture origin, org/event/device UUIDs and Windows owner proof, enroll/sign in, list registered targets, and copy their UUIDs into typed command fields. Previews use stable operation UUIDs; approve and execute show the exact preview separately. Use the provider fixture only.
+
+```sh
+python scripts/build_windows.py --candidate candidate --provider master-dev7.pyz --output-dir dist/win --mode windows --compiler /verified/llvm-mingw/bin/x86_64-w64-mingw32-clang++
+python tests/windows_owner.py candidate master-dev7.pyz
+python tests/windows_native_build.py candidate master-dev7.pyz /verified/llvm-mingw/bin/x86_64-w64-mingw32-clang++
+```
+
+Exact dev.7 provider/contract and Foundation dev.20 pins. Use the archive SHA-256 in `config/windows-cross-toolchain.json` to verify the toolchain before extraction. [007 evidence](docs/transactions/007-WINDOWS_OWNER_CLIENT.md). Portable actual TLS and cross-build do not establish physical Windows GUI, Credential Manager or approved network acceptance. No official Authenticode or production release. Next: dedicated Android owner client.

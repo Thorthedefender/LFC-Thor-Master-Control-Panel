@@ -1,0 +1,106 @@
+#include "client.hpp"
+#include <chrono>
+#include <regex>
+#include <stdexcept>
+namespace lfc::owner {
+namespace {
+[[noreturn]] void deny(){throw std::invalid_argument("Owner scope, response or action denied");}
+std::int64_t now(){return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();}
+std::string lane_name(Lane lane){switch(lane){case Lane::server:return "server";case Lane::application:return "app";case Lane::database:return "db";}deny();}
+void require_id(std::string_view s){if(!uuid(s))deny();}
+std::string string_field(const Json& body,const char* key){return body.as<Object>().at(key).as<std::string>();}
+}
+bool uuid(std::string_view s){static const std::regex r("[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}");return std::regex_match(s.begin(),s.end(),r);}
+bool hash256(std::string_view s){static const std::regex r("[a-f0-9]{64}");return std::regex_match(s.begin(),s.end(),r);}
+void wipe(std::string& value)noexcept{volatile char* p=value.data();for(std::size_t n=0;n<value.size();++n)p[n]=0;value.clear();}
+OwnerClient::OwnerClient(Transport& transport,Scope scope,std::string proof):transport_(transport),scope_(std::move(scope)),proof_(std::move(proof)){
+    if(!uuid(scope_.org)||!uuid(scope_.event)||!uuid(scope_.device)||!valid_proof(proof_)){wipe(proof_);deny();}
+}
+OwnerClient::~OwnerClient(){wipe(proof_);wipe(session_);}
+bool OwnerClient::active()const noexcept{return !session_.empty()&&now()<expiry_;}
+Json OwnerClient::call(std::string_view command,Object fields,bool protected_call){
+    if(protected_call){if(!active())deny();fields.emplace("session",Json{session_});}
+    auto route="/owner/v1/windows/orgs/"+scope_.org+"/events/"+scope_.event+"/devices/"+scope_.device+"/"+std::string(command);
+    if(!owner_path(route))deny();
+    auto request=encode_json(Json{fields});
+    try{auto raw=transport_.post(route,request,proof_);wipe(request);return parse_json(raw);}
+    catch(...){wipe(request);throw;}
+}
+Json OwnerClient::enroll(){auto result=call("enroll",{},false);if(string_field(result,"state")!="enrolled")deny();return result;}
+void OwnerClient::validate_session(const Json& body){
+    auto& obj=body.as<Object>();
+    auto limit=obj.at("expires_at_epoch").as<std::int64_t>();
+    if(string_field(body,"state")!="verified"||string_field(body,"client")!="windows"||string_field(body,"org_id")!=scope_.org||
+        string_field(body,"event_id")!=scope_.event||string_field(body,"device_id")!=scope_.device||!obj.at("owner_mfa").as<bool>()||
+        obj.at("owner_operations_enabled").as<bool>()||limit<=now()||limit>expiry_)deny();
+    expiry_=limit;
+}
+Json OwnerClient::open(){
+    wipe(session_);pending_.reset();expiry_=0;
+    auto body=call("session-open",{},false);
+    session_=string_field(body,"session");expiry_=body.as<Object>().at("expires_at_epoch").as<std::int64_t>();
+    if(session_.size()!=43||!valid_proof(session_)||expiry_<=now()||expiry_>now()+300){wipe(session_);expiry_=0;deny();}
+    try{return status();}catch(...){wipe(session_);expiry_=0;throw;}
+}
+Json OwnerClient::status(){auto value=call("session-status",{});validate_session(value);return value;}
+Json OwnerClient::step_up(){auto value=call("step-up",{});if(string_field(value,"state")!="fresh"||value.as<Object>().at("owner_operations_enabled").as<bool>())deny();return value;}
+void OwnerClient::sign_out(bool revoke)noexcept{
+    try{if(active())call(revoke?"revoke":"session-close",{});}catch(...){}
+    wipe(proof_);wipe(session_);expiry_=0;pending_.reset();
+}
+Json OwnerClient::targets(){return call("targets-list",{});}
+Json OwnerClient::target_status(std::string target){require_id(target);auto v=call("target-status",{{"target_id",Json{target}}});if(string_field(v,"target_id")!=target)deny();return v;}
+Json OwnerClient::server_diagnostics(std::string target){require_id(target);return call("server-diagnostics",{{"target_id",Json{target}}});}
+Json OwnerClient::server_config(std::string target,std::int64_t interval,std::int64_t timeout){
+    require_id(target);if(interval<50||interval>500||timeout<500||timeout<interval*4||timeout>5000)deny();
+    return call("server-config-preview",{{"target_id",Json{target}},{"proposed",Json{Object{{"heartbeat_interval_ms",Json{interval}},{"health_timeout_ms",Json{timeout}}}}}});
+}
+Json OwnerClient::application_status(std::string target){require_id(target);return call("app-status",{{"target_id",Json{target}}});}
+Json OwnerClient::database_status(std::string target){require_id(target);return call("db-status",{{"target_id",Json{target}}});}
+Json OwnerClient::preview(Lane lane,std::string operation,std::string target,Object fields){
+    require_id(operation);require_id(target);
+    if(pending_&&(pending_->state=="approved"||pending_->state=="uncertain"||pending_->state=="approval-uncertain"))deny();
+    pending_.reset();
+    fields.emplace("operation_id",Json{operation});fields.emplace("target_id",Json{target});
+    auto body=call(lane_name(lane)+"-preview",fields);
+    auto digest=string_field(body,"digest"),state=string_field(body,"state");
+    auto& obj=body.as<Object>();
+    if(string_field(body,"operation_id")!=operation||string_field(body,"target_id")!=target||
+        string_field(body,"client")!="windows"||string_field(body,"org_id")!=scope_.org||string_field(body,"event_id")!=scope_.event||
+        string_field(body,"device_id")!=scope_.device||!hash256(digest)||state!="previewed"||obj.at("expires_at_epoch").as<std::int64_t>()<=now())deny();
+    if(lane==Lane::server&&obj.at("action").as<std::string>()!=fields.at("action").as<std::string>())deny();
+    if(lane==Lane::application&&(obj.at("candidate_sha256").as<std::string>()!=fields.at("candidate_sha256").as<std::string>()||obj.at("candidate").as<Object>().at("sha256").as<std::string>()!=fields.at("candidate_sha256").as<std::string>()))deny();
+    if(lane==Lane::database){auto& plan=obj.at("plan").as<Object>();if(plan.at("kind").as<std::string>()!=fields.at("kind").as<std::string>()||encode_json(plan.at("snapshot_id"))!=encode_json(fields.at("snapshot_id")))deny();}
+    pending_=Pending{lane,operation,target,digest,state};
+    return body;
+}
+Json OwnerClient::server_preview(std::string op,std::string target,std::string action){
+    if(action!="start"&&action!="stop"&&action!="restart")deny();
+    return preview(Lane::server,op,target,{{"action",Json{action}}});
+}
+Json OwnerClient::application_preview(std::string op,std::string target,std::string sha){
+    if(!hash256(sha))deny();
+    return preview(Lane::application,op,target,{{"candidate_sha256",Json{sha}}});
+}
+Json OwnerClient::database_preview(std::string op,std::string target,std::string kind,std::optional<std::string> snapshot){
+    if(kind=="backup"){if(snapshot)deny();}else if(kind=="restore"||kind=="migrate"){if(!snapshot||!uuid(*snapshot))deny();}else deny();
+    return preview(Lane::database,op,target,{{"kind",Json{kind}},{"snapshot_id",snapshot?Json{*snapshot}:Json{nullptr}}});
+}
+Json OwnerClient::transition(std::string_view command){
+    if(!pending_)deny();
+    auto& p=*pending_;
+    if(command=="approve"&&p.state!="previewed"&&p.state!="approval-uncertain")deny();
+    if(command=="execute"&&p.state!="approved"&&p.state!="uncertain"&&p.state!="completed"&&p.state!="failed"&&p.state!="unknown")deny();
+    try{
+        auto body=call(lane_name(p.lane)+"-"+std::string(command),{{"operation_id",Json{p.operation}},{"digest",Json{p.digest}}});
+        auto state=string_field(body,"state");
+        if(string_field(body,"operation_id")!=p.operation||string_field(body,"target_id")!=p.target||string_field(body,"digest")!=p.digest||
+            string_field(body,"client")!="windows"||string_field(body,"device_id")!=scope_.device||string_field(body,"org_id")!=scope_.org||
+            string_field(body,"event_id")!=scope_.event)deny();
+        if(command=="approve"?state!="approved":(state!="completed"&&state!="failed"&&state!="unknown"))deny();
+        p.state=state;return body;
+    }catch(...){p.state=command=="execute"?"uncertain":"approval-uncertain";throw;}
+}
+Json OwnerClient::approve(){return transition("approve");}
+Json OwnerClient::execute(){return transition("execute");}
+}

@@ -1,0 +1,146 @@
+#include "workspace.hpp"
+#include "secure_transport.hpp"
+#include "vault.hpp"
+#include "../api/client.hpp"
+#include <memory>
+#include <thread>
+#include <functional>
+#include <stdexcept>
+#include <array>
+#include <algorithm>
+namespace lfc::owner {
+namespace {
+constexpr UINT Finished=WM_APP+1;
+enum Id{Origin=100,Org,Event,Device,Proof,Target,Operation,Argument,Command,Connect,Run,Approve,Execute,SignOut,Revoke,Remember,Load,Forget,Output};
+constexpr std::array<const wchar_t*,14> choices={L"List registered targets",L"Target health / version",L"Server diagnostics",L"Server config preview (interval,timeout)",L"Server start preview",L"Server stop preview",L"Server restart preview",L"Application status",L"Application update preview (candidate SHA-256)",L"Database status",L"Database backup preview",L"Database restore preview (snapshot UUID)",L"Database migration preview (snapshot UUID)",L"Refresh owner session"};
+std::wstring widen(std::string_view text){
+    if(text.empty())return {};
+    int size=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text.data(),static_cast<int>(text.size()),nullptr,0);
+    if(size<=0)throw std::runtime_error("Invalid response encoding");
+    std::wstring out(static_cast<std::size_t>(size),L'\0');
+    MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text.data(),static_cast<int>(text.size()),out.data(),size);return out;
+}
+std::string narrow(std::wstring_view text){
+    std::string result;for(wchar_t c:text){if(c<32||c>126)throw std::invalid_argument("Expected fixture ASCII");result.push_back(static_cast<char>(c));}return result;
+}
+struct Workspace {
+    HWND window=nullptr;HINSTANCE instance=nullptr;std::array<HWND,20> controls{};
+    std::unique_ptr<WinHttpTransport> transport;std::unique_ptr<OwnerClient> owner;Scope connected_scope;
+    std::thread worker;bool busy=false,closing=false;std::wstring pending_display;
+    HWND get(Id id){return controls.at(id-Origin);}
+    HWND add(Id id,const wchar_t* name,const wchar_t* value,DWORD style,int x,int y,int w,int h){
+        HWND c=CreateWindowExW(0,name,value,WS_CHILD|WS_VISIBLE|style,x,y,w,h,window,reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),instance,nullptr);
+        if(!c)throw std::runtime_error("Control creation failed");
+        controls.at(id-Origin)=c;SendMessageW(c,WM_SETFONT,reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)),TRUE);return c;
+    }
+    void label(const wchar_t* value,int y){
+        auto c=CreateWindowExW(0,L"STATIC",value,WS_CHILD|WS_VISIBLE,12,y+3,150,24,window,nullptr,instance,nullptr);SendMessageW(c,WM_SETFONT,reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)),TRUE);
+    }
+    void edit(Id id,const wchar_t* name,int y,int limit,DWORD extra=0){label(name,y);auto c=add(id,L"EDIT",L"",WS_BORDER|WS_TABSTOP|ES_AUTOHSCROLL|extra,168,y,690,25);SendMessageW(c,EM_SETLIMITTEXT,limit,0);}
+    void layout(){
+        edit(Origin,L"Loopback HTTPS origin",12,64);edit(Org,L"Organization UUID",43,36);edit(Event,L"Event UUID",74,36);edit(Device,L"Device UUID",105,36);edit(Proof,L"Test owner MFA proof",136,4096,ES_PASSWORD);
+        edit(Target,L"Registered target UUID",220,36);edit(Operation,L"Stable operation UUID",251,36);edit(Argument,L"Action argument",282,128);
+        add(Remember,L"BUTTON",L"Remember test proof",BS_AUTOCHECKBOX|WS_TABSTOP,168,167,177,25);
+        add(Load,L"BUTTON",L"Use saved test proof",BS_AUTOCHECKBOX|WS_TABSTOP,355,167,175,25);
+        add(Forget,L"BUTTON",L"Forget saved proof",BS_PUSHBUTTON|WS_TABSTOP,542,167,156,25);
+        add(Connect,L"BUTTON",L"Enroll / sign in",BS_PUSHBUTTON|WS_TABSTOP,12,191,150,26);
+        add(SignOut,L"BUTTON",L"Sign out",BS_PUSHBUTTON|WS_TABSTOP,168,191,130,26);
+        add(Revoke,L"BUTTON",L"Revoke test device",BS_PUSHBUTTON|WS_TABSTOP,306,191,165,26);
+        auto combo=add(Command,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP|WS_VSCROLL,12,313,490,200);
+        for(auto choice:choices)SendMessageW(combo,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(choice));
+        SendMessageW(combo,CB_SETCURSEL,0,0);
+        add(Run,L"BUTTON",L"Read / preview",BS_PUSHBUTTON|WS_TABSTOP,510,313,145,27);
+        add(Approve,L"BUTTON",L"Approve preview",BS_PUSHBUTTON|WS_TABSTOP,663,313,150,27);
+        add(Execute,L"BUTTON",L"Execute / reconcile exact",BS_PUSHBUTTON|WS_TABSTOP,12,347,220,28);
+        auto output=add(Output,L"EDIT",L"Disconnected. Isolated synthetic targets only. No production access.",WS_BORDER|WS_TABSTOP|ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|WS_VSCROLL,12,384,846,260);
+        SendMessageW(output,EM_SETLIMITTEXT,200000,0);buttons();
+    }
+    void buttons(){for(Id id:{Connect,Run,Approve,Execute,SignOut,Revoke,Forget,Origin,Org,Event,Device,Proof,Target,Operation,Argument,Command,Remember,Load})EnableWindow(get(id),!busy);}
+    std::string input(Id id){int n=GetWindowTextLengthW(get(id));std::wstring text(static_cast<std::size_t>(n)+1,L'\0');GetWindowTextW(get(id),text.data(),n+1);text.resize(n);auto result=narrow(text);if(!text.empty())SecureZeroMemory(text.data(),text.size()*sizeof(wchar_t));return result;}
+    bool checked(Id id){return SendMessageW(get(id),BM_GETCHECK,0,0)==BST_CHECKED;}
+    Scope scope(){return {input(Org),input(Event),input(Device)};}
+    void show(const std::wstring& text){SetWindowTextW(get(Output),text.c_str());}
+    void start(std::function<std::wstring()> task){
+        if(busy)return;
+        busy=true;buttons();show(L"Working... wait for the verified result.");
+        worker=std::thread([this,task=std::move(task)]{
+            std::wstring* result=nullptr;
+            try{result=new std::wstring(task());}catch(...){result=new std::wstring(L"Denied, expired, or unavailable. For an interrupted approved operation, reconcile the same operation; do not create a replacement automatically.");}
+            PostMessageW(window,Finished,0,reinterpret_cast<LPARAM>(result));
+        });
+    }
+    void finish(LPARAM result){
+        std::unique_ptr<std::wstring> text(reinterpret_cast<std::wstring*>(result));if(worker.joinable())worker.join();busy=false;buttons();
+        if(text)show(*text);
+        if(closing){if(owner){start([this]{owner->sign_out();owner.reset();transport.reset();return L"Signed out.";});}else DestroyWindow(window);}
+    }
+    void do_command(Id id){
+        if(busy)return;
+        if(id==Connect){
+            pending_display.clear();auto s=scope();auto origin=input(Origin);auto proof=input(Proof);SetWindowTextW(get(Proof),L"");bool load=checked(Load),save=checked(Remember);
+            start([this,s,origin,proof=std::move(proof),load,save]()mutable{
+                if(owner){owner->sign_out();owner.reset();transport.reset();}
+                if(load){wipe(proof);proof=load_test_proof(s);}
+                auto connection=std::make_unique<WinHttpTransport>(origin);
+                auto user=std::make_unique<OwnerClient>(*connection,s,proof);
+                try{user->enroll();auto status=user->open();if(save)save_test_proof(s,proof);wipe(proof);transport=std::move(connection);owner=std::move(user);connected_scope=s;return widen(encode_json(status));}
+                catch(...){user->sign_out();wipe(proof);throw;}
+            });return;
+        }
+        if(id==Forget){auto s=scope();start([s]{forget_test_proof(s);return L"Saved test proof removed.";});return;}
+        if(id==SignOut||id==Revoke){
+            SetWindowTextW(get(Proof),L"");pending_display.clear();
+            if(id==Revoke&&MessageBoxW(window,L"Revoke this synthetic owner device?",L"Confirm test revoke",MB_YESNO|MB_ICONWARNING)!=IDYES)return;
+            start([this,id]{if(owner){owner->sign_out(id==Revoke);owner.reset();transport.reset();if(id==Revoke)forget_test_proof(connected_scope);}return L"Local session cleared. A disconnected revoke is not confirmation of server revocation.";});return;
+        }
+        if(id==Approve||id==Execute){
+            if(pending_display.empty()){show(L"Select and preview an exact typed operation first.");return;}
+            auto question=(id==Approve?std::wstring(L"Approve the exact test operation below?\r\n"):std::wstring(L"Execute or reconcile this exact approved test operation?\r\n"))+pending_display;
+            if(MessageBoxW(window,question.c_str(),L"Separate owner decision",MB_YESNO|MB_ICONQUESTION)!=IDYES)return;
+            start([this,id]{if(!owner)throw std::runtime_error("Sign in required");if(id==Approve)owner->step_up();return widen(encode_json(id==Approve?owner->approve():owner->execute()));});return;
+        }
+        if(id!=Run)return;
+        int selection=static_cast<int>(SendMessageW(get(Command),CB_GETCURSEL,0,0));auto target=input(Target),op=input(Operation),arg=input(Argument);
+        start([this,selection,target,op,arg]{if(!owner)throw std::runtime_error("Sign in required");Json value;
+            bool is_preview=(selection>=4&&selection<=6)||selection==8||(selection>=10&&selection<=12);
+
+            switch(selection){
+            case 0:value=owner->targets();break;case 1:value=owner->target_status(target);break;case 2:value=owner->server_diagnostics(target);break;
+            case 3:{auto comma=arg.find(',');if(comma==std::string::npos)throw std::invalid_argument("Two numeric fields required");
+                std::size_t a=0,b=0;auto first=arg.substr(0,comma),second=arg.substr(comma+1);auto interval=std::stoll(first,&a),timeout=std::stoll(second,&b);
+                if(a!=first.size()||b!=second.size())throw std::invalid_argument("Malformed config");value=owner->server_config(target,interval,timeout);break;}
+            case 4:case 5:case 6:value=owner->server_preview(op,target,selection==4?"start":selection==5?"stop":"restart");break;
+            case 7:value=owner->application_status(target);break;case 8:value=owner->application_preview(op,target,arg);break;
+            case 9:value=owner->database_status(target);break;case 10:value=owner->database_preview(op,target,"backup",{});break;
+            case 11:case 12:value=owner->database_preview(op,target,selection==11?"restore":"migrate",arg);break;
+            case 13:value=owner->status();break;default:throw std::invalid_argument("Select typed command");
+            }auto rendered=widen(encode_json(value));if(is_preview)pending_display=rendered;return rendered;});
+    }
+};
+LRESULT CALLBACK window_proc(HWND hwnd,UINT message,WPARAM wparam,LPARAM lparam){
+    auto* w=reinterpret_cast<Workspace*>(GetWindowLongPtrW(hwnd,GWLP_USERDATA));
+    try{
+        if(message==WM_NCCREATE){auto* create=reinterpret_cast<CREATESTRUCTW*>(lparam);w=static_cast<Workspace*>(create->lpCreateParams);w->window=hwnd;SetWindowLongPtrW(hwnd,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(w));return TRUE;}
+        if(!w)return DefWindowProcW(hwnd,message,wparam,lparam);
+        switch(message){
+        case WM_CREATE:w->layout();return 0;
+        case WM_COMMAND:if(HIWORD(wparam)==BN_CLICKED)w->do_command(static_cast<Id>(LOWORD(wparam)));return 0;
+        case Finished:w->finish(lparam);return 0;
+        case WM_SIZE:if(w->get(Output)&&wparam!=SIZE_MINIMIZED)MoveWindow(w->get(Output),12,384,std::max(250,static_cast<int>(LOWORD(lparam))-24),std::max(80,static_cast<int>(HIWORD(lparam))-398),TRUE);return 0;
+        case WM_GETMINMAXINFO:{auto* mm=reinterpret_cast<MINMAXINFO*>(lparam);mm->ptMinTrackSize={905,640};return 0;}
+        case WM_CLOSE:w->closing=true;if(!w->busy){if(w->owner)w->start([w]{w->owner->sign_out();w->owner.reset();w->transport.reset();return L"Signed out";});else DestroyWindow(hwnd);}return 0;
+        case WM_DESTROY:PostQuitMessage(0);return 0;
+        }
+    }catch(...){if(w&&w->get(Output))w->show(L"Invalid fixture input or unavailable control.");if(message==WM_CREATE)return -1;}
+    return DefWindowProcW(hwnd,message,wparam,lparam);
+}
+}
+int run_workspace(HINSTANCE instance){
+    Workspace w;w.instance=instance;WNDCLASSW klass{};klass.lpfnWndProc=window_proc;klass.hInstance=instance;klass.hCursor=LoadCursorW(nullptr,IDC_ARROW);klass.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);klass.lpszClassName=L"LFCOwnerWorkspace";
+    if(!RegisterClassW(&klass))return 2;
+    HWND hwnd=CreateWindowExW(0,klass.lpszClassName,L"LFC Thor Master Control Panel | Isolated test only",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,920,720,nullptr,nullptr,instance,&w);
+    if(!hwnd)return 2;ShowWindow(hwnd,SW_SHOW);UpdateWindow(hwnd);
+    MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){if(!IsDialogMessageW(hwnd,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}}
+    if(w.worker.joinable())w.worker.join();return static_cast<int>(msg.wParam);
+}
+}
