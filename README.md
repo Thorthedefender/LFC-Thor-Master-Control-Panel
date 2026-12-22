@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.12, Windows dev.11 and Android dev.9 private synthetic clients; cross-provider summaries, generation-bound controls and protected local test-proof renewal. No live privileged access or production connections.
+**Development status:** Owner service dev.13, Windows dev.11 and Android dev.9 private synthetic clients; cross-provider summaries, generation-bound controls and protected local test-proof renewal. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -124,3 +124,5 @@ Exact owner service dev.9 and native dev.3 included in Foundation's signed local
 **013.07 — Windows owner control workspace parity:** dedicated Overview, Servers, Applications, Databases and Updates categories; registered target kind filters, provider-returned release and snapshot choices instead of manually typed identifiers, human-readable scoped staff/registration/synthetic finance summary and exact recovery confirmation. Freshness and consistency checks, unavailable lanes never infer zero. Actual typed TLS workflow and recovery, actual paid summary/partial on Staff/Reg dev20 and repeat x64 cross-build passed. Provider dev12 and Android dev8 unchanged; physical GUI acceptance pending. [013.07 evidence](docs/transactions/013.07-WINDOWS_TYPED_WORKSPACE.md).
 
 **013.08 — signed private owner update offers:** owner Windows dev.11 and Android dev.9 pin exact Foundation37 v2 profile/offer source. Imported verified owner profile binds the separate public signed test channel and cohort; check/stage controls use synthetic dev.0 baseline, no owner proof on update route, no fallback on v1/expired scope, and no installation or launch. Dedicated owner control and encrypted operation journals remain unchanged. Actual provider TLS/recovery, exact signed stage, portable v2 and repeated native EXE/APK builds passed; physical OS and private LAN acceptance pending. [013.08 evidence](docs/transactions/013.08-PRIVATE_OWNER_NATIVE_OFFERS.md).
+
+**013.09 — Owner summary Staff21 compatibility:** exact Staff dev.21 aggregate contract and artifact pin, Reg dev.20 unchanged. Owner service dev.13 preserves native session/update contract and owner-only authority. Actual scoped summary TLS, version/reference alignment, paid synthetic aggregates, outage without stale fallback and privacy pass. See [013.09 evidence](docs/transactions/013.09-STAFF21_SUMMARY_COMPATIBILITY.md).
