@@ -7,7 +7,7 @@
 namespace lfc::owner {
 struct Scope {std::string org,event,device;};
 enum class Lane {server,application,database};
-struct Pending {Lane lane;std::string operation,target,digest,state;};
+struct Pending {Lane lane;std::string operation,target,digest,state;std::int64_t before_generation=-1;};
 class OwnerClient final {
     Transport& transport_;
     Scope scope_;

@@ -90,7 +90,9 @@ Json OwnerClient::preview(Lane lane,std::string operation,std::string target,Obj
     if(lane==Lane::server&&obj.at("action").as<std::string>()!=fields.at("action").as<std::string>())deny();
     if(lane==Lane::application&&(obj.at("candidate_sha256").as<std::string>()!=fields.at("candidate_sha256").as<std::string>()||obj.at("candidate").as<Object>().at("sha256").as<std::string>()!=fields.at("candidate_sha256").as<std::string>()))deny();
     if(lane==Lane::database){auto& plan=obj.at("plan").as<Object>();if(plan.at("kind").as<std::string>()!=fields.at("kind").as<std::string>()||encode_json(plan.at("snapshot_id"))!=encode_json(fields.at("snapshot_id")))deny();}
-    pending_=Pending{lane,operation,target,digest,state};
+    auto generation=lane==Lane::server?obj.at("before_generation").as<std::int64_t>():-1;
+    if(lane==Lane::server&&generation<0)deny();
+    pending_=Pending{lane,operation,target,digest,state,generation};
     return body;
 }
 Json OwnerClient::server_preview(std::string op,std::string target,std::string action){
@@ -117,6 +119,8 @@ Json OwnerClient::transition(std::string_view command){
             string_field(body,"client")!="windows"||string_field(body,"device_id")!=scope_.device||string_field(body,"org_id")!=scope_.org||
             string_field(body,"event_id")!=scope_.event)deny();
         if(command=="approve"?state!="approved":(state!="completed"&&state!="failed"&&state!="unknown"))deny();
+        if(p.lane==Lane::server){const auto& fields=body.as<Object>();if(fields.at("before_generation").as<std::int64_t>()!=p.before_generation)deny();
+            if(command=="execute"&&state!="unknown"&&fields.at("after_generation").as<std::int64_t>()<p.before_generation)deny();}
         p.state=state;return body;
     }catch(...){p.state=command=="execute"?"uncertain":"approval-uncertain";throw;}
 }
