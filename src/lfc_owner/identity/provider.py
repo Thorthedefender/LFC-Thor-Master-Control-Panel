@@ -5,6 +5,7 @@ from .sessions import OwnerSessions,OwnerDenied,CLIENTS
 from ..targets.inventory import TargetInventory
 from ..targets.actions import ServerActions
 from ..targets.server_diagnostics import ServerDiagnostics
+from ..targets.host_sample import ENVELOPE_FIELDS,METRIC_FIELDS
 from ..targets.app_actions import ApplicationActions
 from ..targets.db_actions import DatabaseActions
 from ..summary.gateway import SummaryGateway
@@ -30,6 +31,10 @@ class OwnerIdentityProvider:
         if extension["command"]!="update-status" or extension["fields"]!=["session"] or extension["scope"]!="owner.update.read" or extension["operations_enabled"] is not False:
             raise ValueError("Owner update extension contract mismatch")
         if updates is not None and type(updates) is not UpdateStatusGateway:raise ValueError("Explicit pinned update status gateway required")
+        host=json.loads(files("lfc_owner.identity").joinpath("owner-server-host-sample-v1.json").read_text())
+        if host["version"]!="1.0.0" or host["profile"]!="test" or host["command"]!="server-diagnostics" or set(host["fields"])!=FIELDS["server-diagnostics"] or host["scope"]!="owner.server.diagnostics" or host["response_additive_field"]!="host_sample" or set(host["envelope_fields"])!=ENVELOPE_FIELDS or set(host["metric_fields"])!=METRIC_FIELDS or set(host["status"])!={"ready","unavailable"} or host["operations_enabled"] is not False:
+            raise ValueError("Owner host sample contract mismatch")
+
         self.updates=updates
         self.summary=summary
         self.db_actions=db_actions

@@ -102,6 +102,13 @@ def run(candidate):
                 code,diag=call("windows","server-diagnostics",{"session":ws,"target_id":target})
                 assert code==200 and diag["worker_status"]=="running" and 0<=diag["uptime_seconds"] and len(diag["events"])<=25
                 assert all(set(e)=={"state","at_epoch"} for e in diag["events"])
+                host=diag["host_sample"];assert set(host)=={"contract_version","profile","org_id","event_id","sampled_at_epoch","status","metrics"}
+                assert host["profile"]=="test" and host["org_id"]==org and host["event_id"]==event and host["status"]=="ready"
+                metrics=host["metrics"];assert set(metrics)=={"architecture","logical_cpus","memory_total_kib","memory_available_kib","fixture_disk_total_bytes","fixture_disk_free_bytes","os_uptime_seconds","load_1_milli","load_5_milli","load_15_milli"}
+                assert metrics["architecture"] in ("x86_64","armv7l","aarch64") and 0<=metrics["memory_available_kib"]<=metrics["memory_total_kib"] and 0<=metrics["fixture_disk_free_bytes"]<=metrics["fixture_disk_total_bytes"]
+                _,android_diag=call("android","server-diagnostics",{"session":asess,"target_id":target})
+                assert android_diag["host_sample"]["metrics"]["architecture"]==metrics["architecture"]
+
                 assert call("windows","server-diagnostics",{"session":ws,"target_id":other})[0]==403
                 assert call("android","server-diagnostics",{"session":ws,"target_id":target})[0]==403
                 payload={"session":ws,"target_id":target,"proposed":{"heartbeat_interval_ms":200,"health_timeout_ms":2000}}
