@@ -43,6 +43,9 @@ public:
     Json execute();
     bool active()const noexcept;
     bool has_pending()const noexcept{return pending_.has_value();}
+    bool can_approve()const noexcept{return pending_&&(pending_->state=="previewed"||pending_->state=="approval-uncertain");}
+    bool can_execute()const noexcept{return pending_&&(pending_->state=="approved"||pending_->state=="uncertain"||pending_->state=="completed"||pending_->state=="failed"||pending_->state=="unknown");}
+    bool pending_blocks_new()const noexcept{return pending_&&(pending_->state=="approved"||pending_->state=="uncertain"||pending_->state=="approval-uncertain"||pending_->state=="unknown");}
 };
 bool uuid(std::string_view);
 bool hash256(std::string_view);
