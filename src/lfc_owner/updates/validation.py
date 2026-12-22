@@ -10,7 +10,7 @@ _LANES=frozenset(("foundation-core","foundation-shared","foundation-legacy-core"
                   "attendee-staff-android","owner-windows","owner-android"))
 _VERSION=re.compile(r"0\.1\.0-dev\.(?:0|[1-9][0-9]{0,5})")
 _CHANNELS=("development-test","bench-fixture-test")
-_HOSTS=("linux-x86_64-cpython312","linux-armv7-cpython312","linux-aarch64-cpython312")
+_HOSTS=("linux-x86_64-cpython312","linux-armv7-cpython312","linux-aarch64-cpython312","linux-armv7-cpython313")
 
 
 def contract():

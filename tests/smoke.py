@@ -11,7 +11,7 @@ def exercise(command,candidate,root,env):
     config=root/"config.json";cert=root/"cert.pem";key=root/"key.pem"
     base=[*command,"--foundation-candidate",str(candidate),"--config",str(config)]
     info=json.loads(subprocess.check_output(base+["doctor"],env=env,cwd=root,timeout=10))
-    assert info=={"service":SERVICE,"version":"0.1.0-dev.11","foundation_version":"0.1.0-dev.21","profile":"test",
+    assert info=={"service":SERVICE,"version":"0.1.0-dev.12","foundation_version":"0.1.0-dev.21","profile":"test",
                   "ready":True,"network_scope":"loopback-tls-only","owner_operations_enabled":False}
     denied=subprocess.run(base+["serve"],env=env,cwd=root,capture_output=True,timeout=10)
     assert denied.returncode==2 and b"OWNER_START_FAILED" in denied.stderr
@@ -79,7 +79,9 @@ with verified_foundation(Path(sys.argv[1])):
         env.pop("PYTHONPATH")
         exercise([sys.executable,str(a)],candidate,root,env)
         bad=root/"bad";shutil.copytree(candidate,bad)
-        next(bad.glob("*.pyz")).write_bytes(b"synthetic corruption")
+        pin=json.loads((ROOT/"src/lfc_owner/foundation-pin.json").read_text())
+        pinned=next(row["name"] for row in pin["artifacts"] if row["name"].endswith(".pyz"))
+        (bad/pinned).write_bytes(b"synthetic corruption")
         assert subprocess.run([sys.executable,str(a),"--foundation-candidate",str(bad),"doctor"],env=env,cwd=root,capture_output=True,timeout=10).returncode==2
         (root/"config.json").write_text('{"schema_version":1,"profile":"production","log_level":"INFO"}')
         assert subprocess.run([sys.executable,str(a),"--foundation-candidate",str(candidate),"--config",str(root/"config.json"),"doctor"],env=env,cwd=root,capture_output=True,timeout=10).returncode==2
