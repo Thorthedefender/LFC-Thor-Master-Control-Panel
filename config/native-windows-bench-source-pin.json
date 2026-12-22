@@ -1,20 +1,20 @@
 {
   "provider": "LFC-Foundation",
-  "provider_version": "0.1.0-dev.34",
-  "provider_commit": "0fd763f966c1ea17622b13f37fa4b5f2df47d5fc",
+  "provider_version": "0.1.0-dev.37",
+  "provider_commit": "37452178a9ed45f3968b62f8f038d54a66ade72b",
   "curl_source_sha256": "fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174",
   "curl_static_sha256": "231398da633930727b4f9cc239643a311033cb74b057304665eae146ed886982",
   "files": {
-    "native/windows/bench/bench_profile.cpp": "9fb9c9349b94acf3d92a2499acc6e2de0487ab889ebdd395a742b730f45f8f5f",
-    "native/windows/bench/bench_profile.hpp": "47d75a40a454238acbd09da7913f30a66363780b01917e96a29fa2e0ef191b5d",
+    "native/windows/bench/bench_profile.cpp": "65977eae2c5d90e7b39c2844525bfa9c76e4b72f929b2275cb20d256a1b3440e",
+    "native/windows/bench/bench_profile.hpp": "8a68f40d87d4196ee1141fad913f4458c3c325f0e5457b0b32f889d508b7c0b6",
     "native/windows/bench/bench_profile_cng.cpp": "4754e4b9801d9d814cf7371b9e8237051e98a3a507382378702f2e7d09b63b8f",
     "native/windows/bench/bench_profile_cng.hpp": "38586d9e1c2611efbf604478e4d8fb60f083b8b50a356b02e74e27f2c66a6d98",
     "native/windows/bench/bench_routes.cpp": "c63da8b77c46bd837dd4b3d612263ac52b2fa524f9fa82a47dbb0a24060b9fe8",
     "native/windows/bench/bench_routes.hpp": "825d43ab66680c933c72008bf9372d1ed6cc8f6575cac461c2efd79592dcbe2b",
     "native/windows/bench/bench_tls.cpp": "3c690e6aa5c5d47cc35a53914411b1eeb9d609ad612cf9b9ae2acf9076348aba",
     "native/windows/bench/bench_tls.hpp": "ce2ffe3dcbe2a2d8d4a5db5bebb9100a6a3036ef90cce43e24aa47bfdf12f329",
-    "native/windows/bench/bench_tls_curl.cpp": "3b141418255d9aa5bc1738e4a133abdcd7403638006f2973bd4f1d58f12d2cdf",
-    "native/windows/bench/bench_tls_internal.hpp": "e3cf02bfb3fee1fc6c557b8258355165f8db555c3531b9742c38d655732049e5",
+    "native/windows/bench/bench_tls_curl.cpp": "6e56dd6ded22d86aa8f075e252b3aac214092d31643c9034edf99fb979275420",
+    "native/windows/bench/bench_tls_internal.hpp": "67a0193394f130311cf8dd0834a0f38272d5cc044096b138d2b29da9fc98aead",
     "native/windows/bench/THIRD_PARTY_CURL.txt": "82f2f4427d6545ee5aaac4f0b80428da6cc8ba41c2cf5da3a03680ec327b9681"
   }
 }

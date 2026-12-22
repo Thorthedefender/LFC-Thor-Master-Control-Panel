@@ -1,20 +1,22 @@
 {
   "provider": "LFC-Foundation",
-  "provider_version": "0.1.0-dev.36",
-  "provider_commit": "6c0d9deb5060e46f0922012adf15a85d2de42b30",
+  "provider_version": "0.1.0-dev.37",
+  "provider_commit": "37452178a9ed45f3968b62f8f038d54a66ade72b",
   "files": {
     "native/windows/update/update_receipt.cpp": "2c4535e9491f9fa97007ab870e62336a0d0372692319d131d4cd45f3d20ae629",
     "native/windows/update/update_receipt.hpp": "3ec36c86a9c0803531a8421279c1748114f9c7767861a3f7b4cdef14781601d4",
-    "native/windows/update/update_source.cpp": "b6dbb7f4bd968512ec88ea46ba0188dfec3172e438bd9c3d24adb46fe4f7c39f",
-    "native/windows/update/update_source.hpp": "19e12b87b84b82f326924767a631ea1b893dd677b591bc777cf07fd16a773354",
+    "native/windows/update/update_source.cpp": "385a817a1454a441938b4994606f3bebce1e98498d611ddba4b104044aad03b2",
+    "native/windows/update/update_source.hpp": "0b6da3d8eed3d25d3b2cf2bc0b762f184a4d43d2b18892c228b75de11f9d814e",
     "native/windows/update/update_cng.cpp": "27d784707ff96038cc8ddfebaf3048f8c397502ebf0daf41036aef27a4aa2955",
     "native/windows/update/update_cng.hpp": "aa2072af29569ac94760198ada5205e77d192a61a9c52810d4f5b64ca10e9196",
     "native/windows/update/update_winhttp.cpp": "a44378acfe36e4cc71e7c14c44bbce91992792e93d816fd4e776fb11e4a357c5",
     "native/windows/update/update_winhttp.hpp": "128c8be53cd8be0c25b9256ad0d6e331ffa734bf313c6f57c09316fdb1c351c8",
-    "native/windows/update/update_stage.cpp": "e9330fe623bda6d5d83646cd5df8509256a36818d4d85e80cf5d48efadb94e65",
+    "native/windows/update/update_stage.cpp": "1f0702a45fe03bbc0dcfb0ae1a78a32154558de31602f22622704739383f1673",
     "native/windows/update/update_stage.hpp": "98c6be5952e5c1ad9504c505dbb0d4aac79c27ed6d542ae96c3b6eba5fd0ae95",
     "native/windows/update/update_win_store.cpp": "e10d22e32b3ea491d9232a0fa122857ab76472a13d63702e5afd8aa58e329ab4",
     "native/windows/update/update_win_store.hpp": "ef9a60053a8fa7bce49de437c46ba7996b7b36cdc2d0d820ba3df97623d8039a",
-    "scripts/update_fixture.py": "7f7e313974a8d8a0b1fa3b518c7e0259db4f15c9a2ad19695290e127a813facf"
+    "scripts/update_fixture.py": "7f7e313974a8d8a0b1fa3b518c7e0259db4f15c9a2ad19695290e127a813facf",
+    "native/windows/update/update_bench.cpp": "82aaa547464b82f14981da040989ce56fb685939d8cf0b235ce71fa3cd78fe8f",
+    "native/windows/update/update_bench.hpp": "1dc868070f07345edb6aa4cc4d0a402f39bde20768bc5984810ee5cceee98489"
   }
 }

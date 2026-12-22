@@ -231,8 +231,15 @@ public final class MainActivity extends Activity {
         }
         return root.toAbsolutePath();
     }
-    private void readOrPreview(){
-        final int choice=selectedCommand();OwnerPresentation.Target selected=chosenTarget();
+    private void readOrPreview(){readOrPreview(false);}
+    private void readOrPreview(boolean confirmed){
+        final int choice=selectedCommand();
+        if(choice==17&&!confirmed){
+            new android.app.AlertDialog.Builder(this).setTitle("Stage signed owner TEST APK?")
+                .setMessage("Stage exact signed test bytes only. Do not install or remove the existing owner app.").setNegativeButton("Cancel",null)
+                .setPositiveButton("Stage",(d,w)->readOrPreview(true)).show();return;
+        }
+        final lfc.owner.android.api.OwnerBenchSession captured=RuntimeOwnerBench.current();OwnerPresentation.Target selected=chosenTarget();
         final String t=selected==null?"":selected.id;
         if(previewCommand(choice)&&(op.getText().length()==0||(shownPending!=null&&shownPending.state.matches("completed|failed")&&shownPending.operation.equals(op.getText().toString()))))op.setText(UUID.randomUUID().toString());
         final String o=op.getText().toString();OwnerPresentation.Choice exact=chosenArgument();
@@ -251,8 +258,8 @@ public final class MainActivity extends Activity {
                 case 11:case 12:row=client.databasePreview(o,t,choice==11?"restore":"migrate",a);break;
                 case 13:row=client.status();break;
                 case 14:return OwnerPresentation.summary(client.summaryStatus());
-                case 15:return client.updateStatus();case 16:return FixtureUpdateConfig.check();
-                case 17:return FixtureUpdateConfig.enabled()?FixtureUpdateConfig.stage(privateStageRoot()):"No approved test update channel configured.";default:throw new IllegalArgumentException();
+                case 15:return client.updateStatus();case 16:return RuntimeOwnerBench.update(captured,false,null);
+                case 17:return RuntimeOwnerBench.update(captured,true,privateStageRoot());default:throw new IllegalArgumentException();
             }
             if(previewCommand(choice)){OwnerClient.PendingView p=client.pendingView();if(p==null)throw new IllegalStateException();return p.summary;}
             return row.toString();

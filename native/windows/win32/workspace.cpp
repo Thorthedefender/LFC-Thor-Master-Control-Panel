@@ -8,6 +8,9 @@
 #include "../api/client.hpp"
 #include "../api/presentation.hpp"
 #include "fixture_update_config.hpp"
+#include "update_bench.hpp"
+#include "update_cng.hpp"
+#include "update_win_store.hpp"
 #include <memory>
 #include <thread>
 #include <functional>
@@ -150,6 +153,14 @@ struct Workspace {
         else if(text)show(*text);
         if(closing){if(owner){start([this]{owner->sign_out();owner.reset();recovery.reset();transport.reset();return L"Signed out.";});}else DestroyWindow(window);}
     }
+    std::string check_update(bool stage){
+        if(!bench_session)return stage?lfc_fixture_update_stage():lfc_fixture_update_check();
+        if(!bench_session->profile().update)return "Imported profile has no signed update channel. Import a fresh v2 test profile.";
+        lfc::update::BenchOfferSource source(*bench_session,bench::wall_seconds,bench::monotonic_millis);lfc::update::CngP256 crypto;
+        if(stage){auto store=lfc::update::native_test_stage_store("owner-windows");auto r=source.stage_bound(*store,crypto,crypto);
+            return "Synthetic fixture baseline: dev.0\nStaging: "+r.status+"\nArtifact: "+r.name+"\nVersion: "+r.version+"\nNo installation.";}
+        auto r=source.check_bound(crypto);return "Synthetic fixture baseline: dev.0\nVerified offer: "+r.version+"\n"+r.status+"\nSequence: "+std::to_string(r.sequence)+"\nNo installation.";
+    }
     void do_command(Id id){
         if(busy)return;
         if(id==Import){
@@ -220,7 +231,7 @@ struct Workspace {
             case 7:clear_arguments();value=owner->application_status(target);arguments=presentation::candidates(value);argument_target=target;argument_kind="application";break;case 8:value=owner->application_preview(op,target,arg);break;
             case 9:clear_arguments();value=owner->database_status(target);arguments=presentation::backups(value);argument_target=target;argument_kind="database";break;case 10:value=owner->database_preview(op,target,"backup",{});break;
             case 11:case 12:value=owner->database_preview(op,target,selection==11?"restore":"migrate",arg);break;
-            case 13:value=owner->status();break;case 14:return widen(presentation::summary(owner->summary_status()));case 15:return widen(owner->update_status());case 16:return widen(lfc_fixture_update_check());case 17:return widen(lfc_fixture_update_stage());default:throw std::invalid_argument("Select typed command");
+            case 13:value=owner->status();break;case 14:return widen(presentation::summary(owner->summary_status()));case 15:return widen(owner->update_status());case 16:return widen(check_update(false));case 17:return widen(check_update(true));default:throw std::invalid_argument("Select typed command");
             }auto rendered=widen(encode_json(value));if(is_preview){pending_display=widen(owner->pending_summary());return pending_display;}return rendered;});
     }
 };
