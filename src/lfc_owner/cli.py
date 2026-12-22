@@ -18,6 +18,7 @@ def main():
     parser.add_argument("--test-tls-cert", type=Path)
     parser.add_argument("--test-tls-key", type=Path)
     parser.add_argument("--test-summary-config",type=Path)
+    parser.add_argument("--test-update-status-config",type=Path)
     parser.add_argument("command", choices=("doctor", "serve", "owner-fixture"))
     args = parser.parse_args()
     if not 0 <= args.port <= 65535:
@@ -45,7 +46,12 @@ def main():
                     if args.command!="owner-fixture":raise ValueError("Summary requires explicit test owner fixture")
                     from .summary.gateway import load_fixture_config
                     summary=load_fixture_config(args.test_summary_config)
-                fixture=owner_fixture(config,policy,summary=summary) if args.command=="owner-fixture" else nullcontext((None,{}))
+                updates=None
+                if args.test_update_status_config is not None:
+                    if args.command!="owner-fixture":raise ValueError("Update status requires explicit test owner fixture")
+                    from .updates.gateway import load_fixture_config
+                    updates=load_fixture_config(args.test_update_status_config)
+                fixture=owner_fixture(config,policy,summary=summary,updates=updates) if args.command=="owner-fixture" else nullcontext((None,{}))
                 with fixture as (owner,metadata), LocalServer(args.port, runtime, policy,owner=owner) as server:
                     print(json.dumps({"service": SERVICE, "host": "127.0.0.1", "port": server.server_port,
                                       "transport": "https", "profile": "test", **metadata}), flush=True)

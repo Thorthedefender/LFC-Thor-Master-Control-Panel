@@ -20,13 +20,16 @@ from lfc_foundation.values import new_id
 from .sessions import CLIENTS,OwnerSessions
 from .provider import OwnerIdentityProvider
 
-SCOPES="owner.status.read owner.device.enroll owner.device.revoke owner.action.preview owner.target.read owner.server.preview owner.server.approve owner.server.execute owner.server.diagnostics owner.server.config-preview owner.app.status owner.app.preview owner.app.approve owner.app.execute owner.db.status owner.db.preview owner.db.approve owner.db.execute owner.summary.read"
+SCOPES="owner.status.read owner.device.enroll owner.device.revoke owner.action.preview owner.target.read owner.server.preview owner.server.approve owner.server.execute owner.server.diagnostics owner.server.config-preview owner.app.status owner.app.preview owner.app.approve owner.app.execute owner.db.status owner.db.preview owner.db.approve owner.db.execute owner.summary.read owner.update.read"
 
 
 @contextmanager
-def owner_fixture(config,policy,*,clock=time,summary=None):
+def owner_fixture(config,policy,*,clock=time,summary=None,updates=None):
     issuer="https://owner.synthetic.invalid";subject,actor,org,event=(new_id() for _ in range(4))
     if summary is not None:org,event=summary.org,summary.event
+    if updates is not None:
+        if summary is not None and (org,event)!=(updates.org,updates.event):raise ValueError("Provider scope mismatch")
+        org,event=updates.org,updates.event
     trusts={c:OwnerTrust(issuer,a,"urn:lfc:test:owner-mfa") for c,a in CLIENTS.items()}
     issuers={c:OwnerTestIssuer(config,p,clock=clock) for c,p in trusts.items()}
     class Directory:
@@ -59,4 +62,4 @@ def owner_fixture(config,policy,*,clock=time,summary=None):
         actions=ServerActions(config,root,managed,clock=clock);cleanup.callback(actions.close)
         app_actions=ApplicationActions(config,root,apps,clock=clock);cleanup.callback(app_actions.close)
         db_actions=DatabaseActions(config,root,dbs,clock=clock);cleanup.callback(db_actions.close)
-        yield OwnerIdentityProvider(authority,TargetInventory(config,tuple(targets),clock=clock),actions,app_actions,db_actions,summary),{"org_id":org,"event_id":event,"proof_files":file_paths,"mode":"test-only"}
+        yield OwnerIdentityProvider(authority,TargetInventory(config,tuple(targets),clock=clock),actions,app_actions,db_actions,summary,updates),{"org_id":org,"event_id":event,"proof_files":file_paths,"mode":"test-only"}
