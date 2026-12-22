@@ -1,0 +1,50 @@
+"""Verify the exact owner service/contract and Foundation pins, produce native or portable client."""
+from argparse import ArgumentParser
+from hashlib import sha256
+from pathlib import Path
+from zipfile import ZipFile
+import json,shutil,subprocess,tempfile,sys
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"src"))
+from lfc_owner.consume_pin import parse_pin,verify_pin
+
+def build(candidate,provider,out,mode,compiler=None):
+    upstream=parse_pin((ROOT/"src/lfc_owner/foundation-pin.json").read_bytes(),"LFC-Thor-Master-Control-Panel")
+    verify_pin(candidate.absolute(),upstream)
+    pin=json.loads((ROOT/"config/owner-windows-pin.json").read_text())
+    if sha256(provider.read_bytes()).hexdigest()!=pin["provider_sha256"]:raise ValueError("Wrong provider package")
+    with ZipFile(provider) as z:
+        contract=z.read("lfc_owner/identity/owner-session-v1.json")
+    if sha256(contract).hexdigest()!=pin["contract_sha256"] or contract!=(ROOT/"src/lfc_owner/identity/owner-session-v1.json").read_bytes():raise ValueError("Wrong contract")
+    obj=json.loads(contract)
+    if obj["version"]!=pin["contract_version"] or obj["client_audiences"]["windows"]!=pin["audience"] or obj["profile"]!="test" or obj["owner_operations_enabled"]:raise ValueError("Owner contract mismatch")
+    out=out.absolute();out.mkdir(parents=True,exist_ok=True)
+    artifact=out/("lfc-owner-windows-0.1.0-dev.1.exe" if mode=="windows" else "lfc-owner-windows-portable-0.1.0-dev.1")
+    if artifact.exists():raise ValueError("Empty build destination required")
+    common=["api/client.cpp","api/json.cpp","api/transport_common.cpp"]
+    native=ROOT/"native/windows"
+    flags=["-std=c++20","-Wall","-Wextra","-Werror","-O2","-ffile-prefix-map="+str(ROOT)+"=."]
+    if mode=="windows":
+        compiler=compiler or shutil.which("x86_64-w64-mingw32-clang++")
+        if not compiler:raise ValueError("Verified Windows compiler required")
+        compiler=str(Path(compiler).absolute())
+        tool=json.loads((ROOT/"config/windows-cross-toolchain.json").read_text())
+        version=subprocess.check_output([compiler,"--version"],text=True)
+        if tool["llvm"] not in version:raise ValueError("Windows compiler version mismatch")
+        src=common+["win32/secure_transport.cpp","win32/vault.cpp","win32/workspace.cpp","win32/main.cpp"]
+        flags+=["-DUNICODE","-D_UNICODE","-D_WIN32_WINNT=0x0A00","-DWINVER=0x0A00"]
+        libraries=["-municode","-mwindows","-static","-luser32","-lwinhttp","-ladvapi32","-lgdi32","-Wl,--no-insert-timestamp"]
+    else:
+        compiler=compiler or shutil.which("g++")
+        if not compiler:raise ValueError("Portable compiler required")
+        compiler=str(Path(compiler).absolute())
+        src=common+["api/curl_transport.cpp","api/portable_main.cpp"];libraries=["-lcurl"]
+    with tempfile.TemporaryDirectory() as work:
+        subprocess.run([compiler,*flags,*[str(native/s) for s in src],*libraries,"-o",str(artifact)],cwd=work,check=True,timeout=120)
+    if mode=="windows" and artifact.read_bytes()[:2]!=b"MZ":raise ValueError("Not an EXE")
+    print(sha256(artifact.read_bytes()).hexdigest(),artifact)
+    return artifact
+
+if __name__=="__main__":
+    parser=ArgumentParser(description=__doc__);parser.add_argument("--candidate",type=Path,required=True);parser.add_argument("--provider",type=Path,required=True);parser.add_argument("--output-dir",type=Path,required=True);parser.add_argument("--mode",choices=("windows","portable"),required=True);parser.add_argument("--compiler")
+    args=parser.parse_args();build(args.candidate,args.provider,args.output_dir,args.mode,args.compiler)

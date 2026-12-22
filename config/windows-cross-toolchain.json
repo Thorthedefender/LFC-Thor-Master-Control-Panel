@@ -1,0 +1,9 @@
+{
+  "provider": "llvm-mingw",
+  "release": "20261117",
+  "llvm": "23.1.6",
+  "target": "x86_64-w64-windows-gnu",
+  "archive": "https://github.com/mstorsjo/llvm-mingw/releases/download/20261117/llvm-mingw-20261117-ucrt-ubuntu-22.04-x86_64.tar.xz",
+  "sha256": "e7a15a49a2ea95e9f3d8a9d0cfabe5052a4b10fb4777cc54de5a8c27b64bb701",
+  "license": "LLVM project and bundled runtime licenses supplied in upstream toolchain; developer input only, no toolchain redistribution. Static runtime linking requires appropriate notices with official release."
+}
