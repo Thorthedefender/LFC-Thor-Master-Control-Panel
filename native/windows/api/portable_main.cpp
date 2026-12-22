@@ -25,9 +25,9 @@ int main(int argc,char** argv){
         CurlTransport connection(argv[1],argv[2]);OwnerClient client(connection,{argv[3],argv[4],argv[5]},read_proof(argv[6]));
         std::string mode=argv[7];client.enroll();client.open();
         if(mode=="deny"){return 3;}
-        if(mode=="update-status"){
+        if(mode=="update-status"||mode=="update-status-arm313"){
             auto report=client.update_status();
-            if(report.find("Committed sequence 1")==std::string::npos||report.find("owner-service: 0.1.0-dev.9")==std::string::npos||
+            if(report.find("Committed sequence 1")==std::string::npos||report.find(mode=="update-status-arm313"?"owner-service: 0.1.0-dev.11":"owner-service: 0.1.0-dev.9")==std::string::npos||(mode=="update-status-arm313"&&report.find("Host: linux-armv7-cpython313")==std::string::npos)||
                report.find("No installation action.")==std::string::npos)throw std::runtime_error("Update status mismatch");
             client.sign_out();std::cout<<"Windows owner update status passed\n";return 0;
         }

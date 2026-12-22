@@ -49,7 +49,7 @@ std::string update_status_text(const Json& value,std::string_view org,std::strin
     }
     auto journal=text(row,"journal_result"),channel=text(row,"channel"),host=text(row,"host_platform");
     auto high=number(row,"highwater");bool blocked=row.at("blocked").as<bool>();
-    if(!one_of(channel,{"development-test","bench-fixture-test"})||!one_of(host,{"linux-x86_64-cpython312","linux-armv7-cpython312","linux-aarch64-cpython312"})||
+    if(!one_of(channel,{"development-test","bench-fixture-test"})||!one_of(host,{"linux-x86_64-cpython312","linux-armv7-cpython312","linux-aarch64-cpython312","linux-armv7-cpython313"})||
        !one_of(journal,{"not-started","activating","activated","rollback-verified","manual-recovery-required"})||high<0||high>2147483647)deny();
     result+="Channel: "+channel+"\nHost: "+host+"\nJournal: "+journal+"\nHighwater: "+std::to_string(high)+"\n";
     auto current=release(row,"current",result),pending=release(row,"pending",result);
