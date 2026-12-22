@@ -1,6 +1,6 @@
 {
   "provider": "LFC-Thor-Master-Control-Panel",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "profile": "test",
   "route": "/owner/v1/{client}/orgs/{org_id}/events/{event_id}/devices/{device_id}/{command}",
   "method": "POST",
@@ -30,11 +30,28 @@
     "target-status": [
       "session",
       "target_id"
+    ],
+    "server-preview": [
+      "session",
+      "operation_id",
+      "target_id",
+      "action"
+    ],
+    "server-approve": [
+      "session",
+      "operation_id",
+      "digest"
+    ],
+    "server-execute": [
+      "session",
+      "operation_id",
+      "digest"
     ]
   },
   "owner_operations_enabled": false,
   "step_up": "fresh owner proof evidence, not a managed operation approval or action token",
   "device_binding": "exact owner actor, native client, organization, event and active device",
   "scope": "synthetic only; no production enrollment, browser endpoint or action execution",
-  "target_scope": "server-configured synthetic target IDs; fixed verified loopback TLS; owner.target.read required. No client supplied origin or management authority."
+  "target_scope": "server-configured synthetic target IDs; fixed verified loopback TLS; owner.target.read required. No client supplied origin or management authority.",
+  "test_only_server_controls": "start/stop/restart registered isolated heartbeat process via explicit scoped preview/approval/execute; operational production flag remains disabled"
 }

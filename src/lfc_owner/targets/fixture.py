@@ -5,8 +5,8 @@ from pathlib import Path
 
 
 class TestTargetServer(HTTPServer):
-    def __init__(self,kind,root,policy):
-        self.kind=kind;self.root=Path(root);self.ready=True
+    def __init__(self,kind,root,policy,managed=None):
+        self.kind=kind;self.root=Path(root);self.ready=True;self.managed=managed
         self.context=policy.context()
         super().__init__(("127.0.0.1",0),Handler)
 
@@ -17,7 +17,7 @@ class TestTargetServer(HTTPServer):
 
     def report(self):
         disk=shutil.disk_usage(self.root)
-        return {"service":"lfc-test-"+self.kind,"version":"0.1.0-test","profile":"test","ready":self.ready,
+        return {"service":"lfc-test-"+self.kind,"version":"0.1.0-test","profile":"test","ready":self.ready if self.managed is None else self.managed.status()=="running",
                 "resource_sample":{"rss_kib":int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss),
                     "disk_free_bytes":disk.free,"storage_total_bytes":disk.total}}
 

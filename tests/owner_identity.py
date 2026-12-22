@@ -54,6 +54,24 @@ def run(candidate):
                 assert call("windows","target-status",{"session":ws,"target_id":rows[0]["target_id"],"origin":"https://example.invalid"})[0]==400
                 assert call("android","targets-list",{"session":ws})[0]==403
                 evidence=call("windows","step-up",{"session":ws});assert evidence[0]==200 and evidence[1]["state"]=="fresh" and not evidence[1]["owner_operations_enabled"]
+                target=next(r["target_id"] for r in rows if r["kind"]=="server")
+                other=next(r["target_id"] for r in rows if r["kind"]=="database")
+                def preview(action,op=None,target_id=target):
+                    return call("windows","server-preview",{"session":ws,"operation_id":op or id(),"target_id":target_id,"action":action})
+                assert preview("shell")[0]==403 and preview("stop",target_id=other)[0]==403
+                for action,expected,health in (("stop","stopped","not-ready"),("start","running","ready"),("restart","running","ready")):
+                    code,p=preview(action);assert code==200 and p["state"]=="previewed"
+                    op=p["operation_id"];payload={"session":ws,"operation_id":op,"digest":p["digest"]}
+                    assert preview(action,op)[1]==p
+                    assert preview("restart" if action!="restart" else "stop",op)[0]==403
+                    assert call("windows","server-execute",payload)[0]==403
+                    assert call("windows","server-approve",{**payload,"digest":"0"*64})[0]==403
+                    assert call("android","server-approve",{**payload,"session":asess})[0]==403
+                    assert call("windows","server-approve",payload)[1]["state"]=="approved"
+                    code,result=call("windows","server-execute",payload)
+                    assert code==200 and result["state"]=="completed" and result["after"]==expected,result
+                    assert call("windows","server-execute",payload)==(200,result)
+                    assert call("windows","target-status",{"session":ws,"target_id":target})[1]["status"]==health
                 assert call("windows","execute",{"session":ws})[0]==404
                 assert call("windows","revoke",{"session":ws})==(200,{"state":"revoked"})
                 assert call("windows","session-status",{"session":ws})[0]==403
