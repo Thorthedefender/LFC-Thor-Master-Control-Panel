@@ -94,3 +94,7 @@ Windows and Android native owner dev.3 clients pin exact Master dev.9 contract v
 ## Transaction 011.01 — Exact signed owner test package
 
 Pack the actual service dev.9, native owner EXE/APK dev.3 and exact LLVM license notice using `scripts/test_owner_package.py` (explicit `pack`, `verify`, `stage` commands). Separate disposable Ed25519 test manifest, exact reviewed commit/hash pins and independently supplied public-key verification; no silent install or official signing. `tests/owner_package.py` verifies exact files, protected staging and signature/member modification denial. [011.01 evidence](docs/transactions/011.01-OWNER_TEST_PACKAGE.md). Coordinated all-seven signed release/updater remains in Foundation; actual Windows/Android acceptance, key custody, approved network and production rollout still separate.
+
+## Transaction 011.02 — Coordinated local development handoff
+
+Exact owner service dev.9 and native dev.3 included in Foundation's signed local current seven-repository cohort, actual Linux x64 diagnostic startup and prior-set rollback verified by host-side updater. Disposable owner APK v2/v3 signature verification remains non-official and not an upgrade key. [011.02 evidence](docs/transactions/011.02-COORDINATED_HANDOFF.md). Local fixture development baseline reached; real Pi2 ARM/OS/network, protected device/peripheral acceptance, approved production adapters and Thor's final product acceptance are not yet complete.
