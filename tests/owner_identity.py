@@ -1,5 +1,7 @@
 """Actual loopback native owner fixture, scoped device and session isolation, no action authority."""
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
+from time import monotonic
 import json,os,select,subprocess,sys,tempfile,ssl,urllib.request,urllib.error,uuid
 
 ROOT=Path(__file__).resolve().parents[1]
@@ -73,6 +75,29 @@ def run(candidate):
                     assert code==200 and result["state"]=="completed" and result["after"]==expected,result
                     assert call("windows","server-execute",payload)==(200,result)
                     assert call("windows","target-status",{"session":ws,"target_id":target})[1]["status"]==health
+                # Same running state, different worker generation: stale approved restart cannot repeat.
+                _,p1=preview("restart");_,p2=preview("restart")
+                a1={"session":ws,"operation_id":p1["operation_id"],"digest":p1["digest"]}
+                a2={"session":ws,"operation_id":p2["operation_id"],"digest":p2["digest"]}
+                assert p1["before_generation"]==p2["before_generation"]
+                assert call("windows","server-approve",a1)[1]["state"]=="approved"
+                assert call("windows","server-approve",a2)[1]["state"]=="approved"
+                assert call("android","server-execute",{**a1,"session":asess})[0]==403
+                with ThreadPoolExecutor(max_workers=3) as pool:
+                    results=list(pool.map(lambda _:call("windows","server-execute",a1),range(3)))
+                assert results[0]==results[1]==results[2] and results[0][1]["state"]=="completed"
+                assert results[0][1]["after_generation"]>p1["before_generation"]
+                stale=call("windows","server-execute",a2)[1]
+                assert stale["state"]=="failed" and stale["after"]=="running"
+                # Bounded concurrent read probes from both independent native sessions.
+                begun=monotonic()
+                with ThreadPoolExecutor(max_workers=4) as pool:
+                    def sample(i):
+                        name="windows" if i%2==0 else "android";secret=ws if name=="windows" else asess
+                        return call(name,"target-status",{"session":secret,"target_id":target})
+                    probes=list(pool.map(sample,range(16)))
+                assert all(c==200 and row["status"]=="ready" for c,row in probes) and monotonic()-begun<15
+                assert call("browser","targets-list",{"session":ws})[0]==404
                 code,diag=call("windows","server-diagnostics",{"session":ws,"target_id":target})
                 assert code==200 and diag["worker_status"]=="running" and 0<=diag["uptime_seconds"] and len(diag["events"])<=25
                 assert all(set(e)=={"state","at_epoch"} for e in diag["events"])

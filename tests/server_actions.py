@@ -34,6 +34,9 @@ def run(candidate):
         try:
             row=preview("stop");now[0]+=60;denied(lambda:approve(row))
             row=preview("stop");approve(row);now[0]+=60;denied(lambda:execute(row))
+            same_state=preview("restart");approve(same_state);initial=child.snapshot();child.restart()
+            assert child.status()==initial["status"] and child.snapshot()["generation"]!=initial["generation"]
+            assert execute(same_state)["state"]=="failed"
             row=preview("restart");approve(row);child.stop()
             assert execute(row)["state"]=="failed" and child.status()=="stopped"
             child.start();row=preview("restart");approve(row)

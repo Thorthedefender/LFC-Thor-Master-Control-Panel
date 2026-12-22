@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Transaction 009.01 owner controls and pinned cross-provider summaries. No live privileged access or production connections.
+**Development status:** Transaction 010.01 owner controls, pinned cross-provider summaries and generation-bound lifecycle hardening. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -82,3 +82,7 @@ Dedicated read-only owner summary command consumes the exact Staff/Reg dev.20 ow
 ## Transaction 009.02 — Native owner summary views (Windows/Android dev.2)
 
 Both independent native owner clients now expose a typed read-only ecosystem summary and verify scope, per-provider readiness and explicit partial/unavailable state. Exact Master dev.8/contract 1.6.0 with Foundation dev.21. Actual portable C++ and Java clients consumed the same packaged Master + independent owning Staff/Reg test providers, verified 1001-minor-unit synthetic reconciliation and checked no stale finance response after a Reg outage. Existing test lifecycle commands remain available. [009.02 evidence](docs/transactions/009.02-NATIVE_SUMMARY_PARITY.md). Native files are development-only, physical target acceptance pending.
+
+## Development 0.1.0-dev.9 — Transaction 010.01
+
+Hardens the isolated server lifecycle API: exact preview now binds the actual worker generation as well as running/stopped state, so a second previously approved restart cannot blindly execute after the first restart returns to running. Exact concurrent same-ID replay returns one terminal receipt, separate native device/client approval denied, bounded parallel health probes tested, browser route denied. [010.01 evidence](docs/transactions/010.01-PARITY_HARDENING.md). Exact Foundation dev.21. Previous native dev.2 remains pinned to dev.8; next exact native dev.3 pin and distribution checks.
