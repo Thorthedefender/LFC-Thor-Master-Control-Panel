@@ -10,4 +10,4 @@ Owner-only administration and oversight for Louisiana Furry Convention, LLC's in
 - All privileged changes must be narrowly typed, auditable, idempotent, previewable and performed by the owning service. Owner approval remains mandatory for production deployment, destructive operations, financial commitments and live payments. No arbitrary command execution.
 - Apply Rules 1 and 1.1; modular LFC-owned code, standard audited crypto/OS APIs, pinned transitional dependencies and local tests. No GitHub Actions without Thor's prior approval.
 
-See the build/scope plan for transaction details as development proceeds. Product acceptance remains with Thor.
+See the [build/scope plan](docs/BUILD_SCOPE_PLAN.md) and [Transaction 000 evidence](docs/transactions/000-SCOPE.md). Product acceptance remains with Thor.

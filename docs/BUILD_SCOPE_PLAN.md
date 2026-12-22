@@ -1,0 +1,41 @@
+# LFC Rebirth — Thor Master Control Panel Build and Scope Plan
+Status: development scope baseline, owner approved Windows and private browser interfaces on 2026-12-22 | Version 0.0.1 | Transaction 000
+
+## Mission and boundaries
+
+A separate owner-only control plane for Thor to oversee LFC-Foundation, Staff-System, Reg-System, Website, Windows and Android. Windows and browser are two presentations of one control service, not two competing authorities. These interfaces are distinct from the existing staff-only LFC-Windows and the attendee/staff LFC-Website. Owner product acceptance remains separate from engineering validation. The ordinary staff and attendee interfaces remain unchanged.
+
+Use LFC Rules 1 and 1.1: own business logic, application frameworks and orchestration; adapt audited platform standards and libraries only until a safe equivalent exists. Never reinvent authentication protocols, cryptography, TLS, OS credential stores or payment controls. Prefer self-hosted direct encrypted connections; actual network topology, hostnames and production platform are TBD. Proposed stack: Python owning control-plane service and LFC HTML/JS/CSS browser components, native C++/Win32 Windows application with standard OS TLS and secure credentials. Foundation contracts, values, policy tooling, health, audit, release/recovery and exact dependency inventory reused where compatible.
+
+## Scope and authorities
+
+- Foundation owns shared contracts, identity, permissions and release tooling. Define a narrowly scoped owner realm and distinct proof audiences for the native and browser clients without automatically inheriting staff or attendee permissions. Trusted issuer, explicit owner binding, MFA/step-up for sensitive operations, short session lifetimes and revocation. Synthetic test issuer only until separately authorized.
+- Staff owns organization, event, personnel, scopes, scheduling, operations, safety and sensitive records. Reg owns attendee data, registration, capacity, orders, payment ledger, badges and admission. Website owns publication and web presentation. Clients own their own local presentation and release diagnostics. Control Panel owns the control-plane dashboard, approval/proposal workflow, bounded safe orchestration state and audit receipts; never becomes a second business record or accesses other databases.
+- Start read-only: system identity, version, readiness/health, build and migration evidence, event publication/registration status, operational summaries and reconciliation totals. All stale, unavailable, unknown and partial states rendered explicitly. Sensitive detail is no more than each owning API and role permits; default aggregate redacted results, no unrestricted private export or secret retrieval.
+- Explicit desired-action catalog, preview exact target/scope/impact and stable operation ID before submit. Re-authenticate, make an owner decision, execute only allowlisted provider operations with matching proof and Idempotency key, preserve source-of-truth receipt, reconcile unknown outcome without duplicate mutation. Never run arbitrary shell/SQL, create unrestricted service accounts, impersonate staff, enable global privilege or store plaintext secrets. Where owning API is absent, create a narrow additive contract and prove authorization, not a bypass.
+- No autonomous production deployment, live financial movement, destructive action, role elevation, registry of signing keys, broad monitoring of private activity or GitHub Actions. Build and test safe synthetic equivalents; production rollout, live payment, external communication, destructive changes, real device/issuer enrollment and official signing are separate gates. Thor retains final release authority.
+
+## Transaction roadmap
+
+| Transaction | Deliverable and acceptance |
+|---|---|
+| 000 | Scope, architecture, owner threat model and seven-repository dependency map; initial README and plan. |
+| 001 | Reproducible independently versioned control-service scaffold, configuration, health/readiness, exact Foundation pin and modular test harness; no remote side effects. |
+| 002 | Shared typed owner contract and separate browser/native audiences; synthetic trusted owner binding, MFA/step-up, revocation, explicit org/event permissions and fail-closed authorization. Denial tests for attendee/staff/service proofs, wrong event/org/client and expired credentials. Consume compatible Foundation owner capabilities via reviewed additive contract if necessary. |
+| 003 | Secure dashboard adapters for bounded health/version-and-release summaries from all six provider/client repos; exact pins, authenticated status where necessary, freshness/stale/partial display, no automatic discovery of arbitrary hosts. Actual inter-repo TLS tests. |
+| 004 | Private browser UI: owner login handoff, dashboard, accessible navigation, responsive layouts, same-origin session/CSRF defenses, secure logout, no public protected routing; real local browser integration. |
+| 005 | Native Windows owner UI: equivalent dashboard, secure realm separation, OS credential storage, masked test input, async network calls, lifecycle/logout, actual x64 build and local portable tests. Actual Windows acceptance remains separate. |
+| 006 | Scoped event and service administration views: event registration/publish state, staff operation summaries, website publication status, release/device compatibility. Owning provider projections only; private material redacted and authorization tested. |
+| 007 | Reconciliation and operational oversight: aggregate payment/capacity/attendance/finance status, alerts for partial failures and inconsistencies; no raw payment data or live movement. Independently verified Reg/Staff summary contract, test discrepancies and stale state. |
+| 008 | Owner action proposals and approval receipts: typed previews, exact event/org/target and parameter digest, explicit approve/reject, replay/expiry protection, matching server-side permissions; synthetic non-destructive provider operation end-to-end. No production permission by UI alone. |
+| 009 | Audit timeline, recovery diagnostics, known version and backup/restore evidence (read-only or isolated synthetic), action outcome reconciliation including lost response, retry, conflicts and rollback simulation. Append-only redacted audit; no real destructive change. |
+| 010 | Cross-interface parity, access isolation, browser and portable Windows actual integration, negative/adversarial tests, accessibility, resilience and bounded performance. Device testing separately. |
+| 011 | Reproducible Windows and control-service/browser release candidates, checksums, disposable test signature, installation/update/rollback evidence, full cross-repo compatibility and final owner review. Production network, real issuer, official signing, live actions and deployment require distinct approval. |
+
+## Evidence and development governance
+
+Prepare working code, targeted and regression tests, README and transaction record per deliverable; no placeholders marked complete. Track owning provider contracts, compatibility and dependency revisions; maintain independent release versions, reproducible builds, rollback paths and non-production fixtures. Never run, rerun, dispatch or knowingly trigger GitHub Actions without Thor's express approval. No real data, credentials or private signing keys committed or logged. Use local validation and reviewed PRs. No production deployment without owner approval. Owner can modify scope as development continues; record amendments and reconcile dependencies. Initial development proceeds in dependency order and alongside isolated Android protected-mode work without duplicate provider implementation.
+
+## Remaining decisions
+
+Actual network/host configuration, production identity issuer and owner enrollment policy, device authentication, alert delivery, detailed sensitive action catalog/approval policy, real data retention, distribution/official signing and deployment remain TBD. These are not prerequisites for fail-closed local synthetic development where safe contracts can be validated. Administrative authority is not interchangeable with the Dot's authority or GitHub access.
