@@ -1,5 +1,6 @@
 #include "client.hpp"
 #include "operation_journal.hpp"
+#include "presentation.hpp"
 #include "update_status.hpp"
 #include <fstream>
 #include <iostream>
@@ -48,13 +49,13 @@ int main(int argc,char** argv){
             client.sign_out();std::cout<<"Windows owner update status passed\n";return 0;
         }
         if(mode=="summary"||mode=="summary-partial"){
-            auto result=client.summary_status();auto expected=mode=="summary"?"ready":"partial";
+            auto result=client.summary_status();auto rendered=presentation::summary(result);auto expected=mode=="summary"?"ready":"partial";
             if(field(result,"status")!=expected)throw std::runtime_error("Summary status mismatch");
             const auto& section=result.as<Object>().at("providers").as<Object>().at("LFC-Reg-System").as<Object>();
             if(mode=="summary"){
                 const auto& finance=section.at("data").as<Object>().at("finance").as<Object>();
-                if(finance.at("captured_minor").as<std::int64_t>()!=1001||!finance.at("reconciled").as<bool>())throw std::runtime_error("Finance mismatch");
-            }else if(section.size()!=1||section.at("status").as<std::string>()!="unavailable")throw std::runtime_error("Stale data");
+                if(finance.at("captured_minor").as<std::int64_t>()!=1001||!finance.at("reconciled").as<bool>()||rendered.find("USD 10.01")==std::string::npos)throw std::runtime_error("Finance mismatch");
+            }else if(section.size()!=1||section.at("status").as<std::string>()!="unavailable"||rendered.find("Registration/finance unavailable; no cached figures.")==std::string::npos)throw std::runtime_error("Stale data");
             client.sign_out();std::cout<<"Windows owner summary "<<expected<<" passed\n";return 0;
         }
         if(mode=="recovery"){
@@ -88,11 +89,16 @@ int main(int argc,char** argv){
             std::cout<<"Owner Windows portable recovery passed\n";return 0;
         }
         auto inventory=client.targets();auto server=target(inventory,"server"),app=target(inventory,"application"),db=target(inventory,"database");
+        auto targets=presentation::targets(inventory);
+        if(presentation::filter(targets,"server").size()!=1||presentation::filter(targets,"application").front().id!=app||
+            presentation::filter(targets,"database").front().id!=db||!presentation::filter(targets,"none").empty())throw std::runtime_error("Typed target chooser");
+        auto duplicate=inventory;auto& duplicate_rows=std::get<Array>(std::get<Object>(duplicate.value).at("targets").value);duplicate_rows.push_back(duplicate_rows.front());
+        bool duplicate_denied=false;try{presentation::targets(duplicate);}catch(...){duplicate_denied=true;}if(!duplicate_denied)throw std::runtime_error("Duplicate target accepted");
         if(field(client.target_status(server),"status")!="ready")throw std::runtime_error("Server unavailable");
         client.server_diagnostics(server);client.server_config(server,200,2000);
         client.step_up();client.server_preview("11111111-1111-4111-8111-111111111111",server,"restart");
         state(client.approve(),"approved");auto result=client.execute();state(result,"completed");if(encode_json(result)!=encode_json(client.execute()))throw std::runtime_error("Replay mismatch");
-        auto info=client.application_status(app);
+        auto info=client.application_status(app);auto candidates=presentation::candidates(info);if(candidates.size()!=2)throw std::runtime_error("Candidate count");
         const auto& releases=info.as<Object>().at("candidates").as<Array>();
         std::string good,bad;
         for(auto& r:releases){if(field(r,"version")=="0.2.0-test")good=field(r,"sha256");if(field(r,"version")=="0.3.0-test")bad=field(r,"sha256");}
@@ -101,6 +107,7 @@ int main(int argc,char** argv){
         client.database_status(db);
         const std::string backup="44444444-4444-4444-8444-444444444444";
         client.database_preview(backup,db,"backup",{});state(client.approve(),"approved");state(client.execute(),"completed");
+        auto backups=presentation::backups(client.database_status(db));if(backups.size()!=1||backups.front().id!=backup)throw std::runtime_error("Backup choice mismatch");
         client.database_preview("55555555-5555-4555-8555-555555555555",db,"restore",backup);state(client.approve(),"approved");state(client.execute(),"completed");
         client.database_preview("66666666-6666-4666-8666-666666666666",db,"migrate",backup);state(client.approve(),"approved");state(client.execute(),"completed");
         client.sign_out();if(client.active())throw std::runtime_error("Signout failed");
