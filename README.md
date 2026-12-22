@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Transaction 004.01 native owner identity, diagnostics, registered inventory and isolated test worker lifecycle. No live privileged access or production connections.
+**Development status:** Transaction 005 native owner identity, diagnostics, isolated test worker and application updates. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -42,3 +42,7 @@ The isolated owner fixture now supports typed start, stop and restart for one di
 ## Development 0.1.0-dev.5 — Transaction 004.01
 
 Scoped server diagnostics expose actual managed-worker uptime/status and the most recent 25 redacted synthetic transition events, not raw logs or filesystem access. Typed configuration preview checks exact heartbeat and health timeout fields against test bounds, reports restart impact and produces a digest without applying any mutation. [004.01 evidence](docs/transactions/004.01-SERVER_DIAGNOSTICS.md). Next: application controls.
+
+## Development 0.1.0-dev.6 — Transaction 005
+
+The registered synthetic application now runs actual fixed, deterministic versioned zipapp candidates in a private test directory. Exact candidate SHA-256, before/current configuration and generation, expiry, restart impact and actor/device/session scope bind the preview. Separate approved execution starts the selected package, verifies its reported version/readiness and returns a durable audit receipt; a failed candidate restores the prior verified process. No arbitrary executable or real application deployment. Run `python tests/app_actions.py candidate` and `python tests/owner_identity.py candidate` plus existing server/targets/policy/smoke tests. [005 evidence](docs/transactions/005-APPLICATION_CONTROLS.md). Next: isolated database management.

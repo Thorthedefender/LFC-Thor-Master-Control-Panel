@@ -83,6 +83,31 @@ def run(candidate):
                 assert call("windows","server-config-preview",{**payload,"proposed":{"heartbeat_interval_ms":True,"health_timeout_ms":2000}})[0]==403
                 assert call("windows","server-config-preview",{**payload,"proposed":{"heartbeat_interval_ms":200,"health_timeout_ms":50}})[0]==403
                 assert call("windows","server-diagnostics",{"session":ws,"target_id":target})[1]["configuration"]==diag["configuration"]
+                app=next(r["target_id"] for r in rows if r["kind"]=="application")
+                code,report=call("windows","app-status",{"session":ws,"target_id":app})
+                assert code==200 and report["current"]["version"]=="0.1.0-test" and report["health"]=="running"
+                assert call("windows","app-status",{"session":ws,"target_id":target})[0]==403
+                def app_preview(candidate,op=None,which=app):
+                    return call("windows","app-preview",{"session":ws,"operation_id":op or id(),"target_id":which,"candidate_sha256":candidate})
+                good=next(x for x in report["candidates"] if x["version"]=="0.2.0-test")
+                bad=next(x for x in report["candidates"] if x["version"]=="0.3.0-test")
+                assert app_preview("0"*64)[0]==403 and app_preview(good["sha256"],which=target)[0]==403
+                for candidate,expected in ((good,"completed"),(bad,"failed")):
+                    code,operation=app_preview(candidate["sha256"])
+                    assert code==200 and operation["candidate"]==candidate and operation["requires_restart"] and operation["state"]=="previewed"
+                    assert operation["before"]["health"]=="running"
+                    payload={"session":ws,"operation_id":operation["operation_id"],"digest":operation["digest"]}
+                    assert app_preview(candidate["sha256"],operation["operation_id"])[1]==operation
+                    assert call("windows","app-execute",payload)[0]==403
+                    assert call("windows","app-approve",{**payload,"digest":"1"*64})[0]==403
+                    assert call("android","app-approve",{**payload,"session":asess})[0]==403
+                    assert call("windows","app-approve",payload)[1]["state"]=="approved"
+                    code,result=call("windows","app-execute",payload)
+                    assert code==200 and result["state"]==expected and result["after"]["health"]=="running",result
+                    assert result["after"]["release"]["sha256"]==good["sha256"]
+                    assert call("windows","app-execute",payload)==(200,result)
+                    assert call("windows","target-status",{"session":ws,"target_id":app})[1]["version"]=="0.2.0-test"
+                    assert call("windows","target-status",{"session":ws,"target_id":app})[1]["status"]=="ready"
                 assert call("windows","execute",{"session":ws})[0]==404
                 assert call("windows","revoke",{"session":ws})==(200,{"state":"revoked"})
                 assert call("windows","session-status",{"session":ws})[0]==403
