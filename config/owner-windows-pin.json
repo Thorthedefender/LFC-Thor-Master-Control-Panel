@@ -1,6 +1,6 @@
 {
   "client": "LFC-Thor-Master-Control-Panel-Windows",
-  "client_version": "0.1.0-dev.8",
+  "client_version": "0.1.0-dev.9",
   "provider": "LFC-Thor-Master-Control-Panel",
   "provider_version": "0.1.0-dev.12",
   "provider_commit": "197f04c88916227ba7b23e6c093c037f93fbe157",

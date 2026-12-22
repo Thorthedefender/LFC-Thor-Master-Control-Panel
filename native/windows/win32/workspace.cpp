@@ -17,7 +17,7 @@ namespace lfc::owner {
 namespace {
 constexpr UINT Finished=WM_APP+1;
 enum Id{Origin=100,Org,Event,Device,Proof,Target,Operation,Argument,Command,Connect,Run,Approve,Execute,SignOut,Revoke,Remember,Load,Forget,Output,Import,NewOp};
-constexpr std::array<const wchar_t*,17> choices={L"List registered targets",L"Target health / version",L"Server diagnostics",L"Server config preview (interval,timeout)",L"Server start preview",L"Server stop preview",L"Server restart preview",L"Application status",L"Application update preview (candidate SHA-256)",L"Database status",L"Database backup preview",L"Database restore preview (snapshot UUID)",L"Database migration preview (snapshot UUID)",L"Refresh owner session",L"Ecosystem summary (read-only)",L"Host updater status (read-only)",L"Check signed owner update offer"};
+constexpr std::array<const wchar_t*,18> choices={L"List registered targets",L"Target health / version",L"Server diagnostics",L"Server config preview (interval,timeout)",L"Server start preview",L"Server stop preview",L"Server restart preview",L"Application status",L"Application update preview (candidate SHA-256)",L"Database status",L"Database backup preview",L"Database restore preview (snapshot UUID)",L"Database migration preview (snapshot UUID)",L"Refresh owner session",L"Ecosystem summary (read-only)",L"Host updater status (read-only)",L"Check signed owner update offer",L"Stage signed owner TEST EXE"};
 std::wstring widen(std::string_view text){
     if(text.empty())return {};
     int size=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text.data(),static_cast<int>(text.size()),nullptr,0);
@@ -168,7 +168,9 @@ struct Workspace {
                 catch(...){pending_display=widen(owner->pending_summary());throw;}});return;
         }
         if(id!=Run)return;
-        int selection=static_cast<int>(SendMessageW(get(Command),CB_GETCURSEL,0,0));auto target=selected_target(),op=input(Operation),arg=input(Argument);
+        int selection=static_cast<int>(SendMessageW(get(Command),CB_GETCURSEL,0,0));
+        if(selection==17&&MessageBoxW(window,L"Verify and stage the exact signed owner TEST EXE? No installation or execution.",L"Stage test package",MB_YESNO|MB_ICONQUESTION)!=IDYES)return;
+        auto target=selected_target(),op=input(Operation),arg=input(Argument);
         start([this,selection,target,op,arg]{if(!owner)throw std::runtime_error("Sign in required");Json value;
             bool is_preview=(selection>=4&&selection<=6)||selection==8||(selection>=10&&selection<=12);
             if(is_preview&&!owner->pending_blocks_new())pending_display.clear();
@@ -182,7 +184,7 @@ struct Workspace {
             case 7:value=owner->application_status(target);break;case 8:value=owner->application_preview(op,target,arg);break;
             case 9:value=owner->database_status(target);break;case 10:value=owner->database_preview(op,target,"backup",{});break;
             case 11:case 12:value=owner->database_preview(op,target,selection==11?"restore":"migrate",arg);break;
-            case 13:value=owner->status();break;case 14:value=owner->summary_status();break;case 15:return widen(owner->update_status());case 16:return widen(lfc_fixture_update_check());default:throw std::invalid_argument("Select typed command");
+            case 13:value=owner->status();break;case 14:value=owner->summary_status();break;case 15:return widen(owner->update_status());case 16:return widen(lfc_fixture_update_check());case 17:return widen(lfc_fixture_update_stage());default:throw std::invalid_argument("Select typed command");
             }auto rendered=widen(encode_json(value));if(is_preview)pending_display=rendered;return rendered;});
     }
 };

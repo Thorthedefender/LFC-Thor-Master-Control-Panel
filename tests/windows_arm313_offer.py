@@ -17,10 +17,10 @@ def run(cohort,foundation):
     with tempfile.TemporaryDirectory(prefix="lfc-arm313-window-offer-") as temp:
         root=Path(temp);binary=root/"verify"
         src=ROOT/"native/windows/update";tests=foundation/"tests/native/windows";shared=foundation/"native/windows"
-        for source,digest in ((tests/"update_receipt_test.cpp","3e361e830bdcb83a8e0d7fb0b3997cad9d30339ed8335934ce6decd6952ec538"),(shared/"update_curl.cpp","3395b1b9eb87100fc6830b2841d159d1a21e818b7f56632b7b24aa8a4e3e6367"),(shared/"update_curl.hpp","d28046cde92291075b85cfafa4c652c6d16df0091bfc72ce561e4086a6967f51")):
+        for source,digest in ((tests/"test_stage_store.hpp","cb3dcd89e9e180ced7179ca59897927ff78b92802ef3be9c1aeec4f290e538c9"),(tests/"update_receipt_test.cpp","0223cdb4634c85ebce79ade6a2c0fea8d1b0fe186cd9e8bc83ab76044a92a57a"),(shared/"update_curl.cpp","f06f0aea83dca230d2d34d85dd4913451a198142ebe07b9c6063670bf54c3a9f"),(shared/"update_curl.hpp","d764b0334124d7c560ddff4a4a0f0a6dc24b13f27689bee5b828f4538cab75a8")):
             assert sha256(source.read_bytes()).hexdigest()==digest
-        for item in (tests/"update_receipt_test.cpp",shared/"update_curl.cpp",shared/"update_curl.hpp"):shutil.copyfile(item,root/item.name)
-        subprocess.run(["g++","-std=c++20","-Wall","-Wextra","-Werror","-O2","-I",str(src),"-I",str(root),str(root/"update_receipt_test.cpp"),str(root/"update_curl.cpp"),str(src/"update_receipt.cpp"),str(src/"update_source.cpp"),"-lcrypto","-lcurl","-o",str(binary)],check=True,timeout=90)
+        for item in (tests/"test_stage_store.hpp",tests/"update_receipt_test.cpp",shared/"update_curl.cpp",shared/"update_curl.hpp"):shutil.copyfile(item,root/item.name)
+        subprocess.run(["g++","-std=c++20","-Wall","-Wextra","-Werror","-O2","-I",str(src),"-I",str(root),str(root/"update_receipt_test.cpp"),str(root/"update_curl.cpp"),str(src/"update_receipt.cpp"),str(src/"update_source.cpp"),str(src/"update_stage.cpp"),"-lcrypto","-lcurl","-o",str(binary)],check=True,timeout=90)
         cert,keyfile=root/"cert.pem",root/"key.pem"
         subprocess.run(["openssl","req","-x509","-newkey","rsa:2048","-sha256","-nodes","-keyout",str(keyfile),"-out",str(cert),"-days","1","-subj","/CN=lfc-arm313-receipt-test","-addext","subjectAltName=IP:127.0.0.1","-addext","basicConstraints=critical,CA:TRUE"],check=True,capture_output=True,timeout=20)
         content={lane+suffix:(cohort/(lane+suffix)).read_bytes() for suffix in (".offer.json",".offer.p256")}

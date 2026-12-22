@@ -14,8 +14,8 @@ def verify_update_sources(root,lane):
         return
     if lane!="windows":raise ValueError("Unknown native lane")
     pin=json.loads((Path(root)/"config/native-update-source-pin.json").read_text())
-    expected={"scripts/update_fixture.py",*[f"native/windows/update/update_{name}.{ext}" for name in ("receipt","source","cng","winhttp") for ext in ("cpp","hpp")]}
-    if set(pin)!={"provider","provider_version","provider_commit","files"} or pin["provider"]!="LFC-Foundation" or pin["provider_version"]!="0.1.0-dev.29" or pin["provider_commit"]!="7252125617d1bfec19e00dddb07c9a9e5253b039" or set(pin["files"])!=expected:
+    expected={"scripts/update_fixture.py",*[f"native/windows/update/update_{name}.{ext}" for name in ("receipt","source","cng","winhttp","stage","win_store") for ext in ("cpp","hpp")]}
+    if set(pin)!={"provider","provider_version","provider_commit","files"} or pin["provider"]!="LFC-Foundation" or pin["provider_version"]!="0.1.0-dev.36" or pin["provider_commit"]!="6c0d9deb5060e46f0922012adf15a85d2de42b30" or set(pin["files"])!=expected:
         raise ValueError("Invalid independent Windows source pin")
     for name,digest in pin["files"].items():
         path=Path(root)/name
