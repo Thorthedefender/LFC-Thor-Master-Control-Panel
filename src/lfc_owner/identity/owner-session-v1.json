@@ -1,6 +1,6 @@
 {
   "provider": "LFC-Thor-Master-Control-Panel",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "profile": "test",
   "route": "/owner/v1/{client}/orgs/{org_id}/events/{event_id}/devices/{device_id}/{command}",
   "method": "POST",
@@ -75,6 +75,27 @@
       "session",
       "operation_id",
       "digest"
+    ],
+    "db-status": [
+      "session",
+      "target_id"
+    ],
+    "db-preview": [
+      "session",
+      "operation_id",
+      "target_id",
+      "kind",
+      "snapshot_id"
+    ],
+    "db-approve": [
+      "session",
+      "operation_id",
+      "digest"
+    ],
+    "db-execute": [
+      "session",
+      "operation_id",
+      "digest"
     ]
   },
   "owner_operations_enabled": false,
@@ -83,5 +104,6 @@
   "scope": "synthetic only; no production enrollment, browser endpoint or production action execution",
   "target_scope": "server-configured synthetic target IDs; fixed verified loopback TLS; owner.target.read required. No client supplied origin or management authority.",
   "test_only_server_controls": "start/stop/restart registered isolated heartbeat process via explicit scoped preview/approval/execute; operational production flag remains disabled; bounded redacted synthetic audit diagnostics and configuration preview only",
-  "test_only_app_controls": "Exact fixed synthetic candidate sha256, preview of before/candidate config and restart, fresh explicit approval, actual isolated child activation and prior verified rollback; no client supplied executable."
+  "test_only_app_controls": "Exact fixed synthetic candidate sha256, preview of before/candidate config and restart, fresh explicit approval, actual isolated child activation and prior verified rollback; no client supplied executable.",
+  "test_only_db_controls": "Registered synthetic owning SQLite fixture health, exact encrypted backup, isolated restore, reviewed additive migration with matching pre-migration snapshot, no SQL input, promotion or real database connection."
 }

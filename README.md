@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Transaction 005 native owner identity, diagnostics, isolated test worker and application updates. No live privileged access or production connections.
+**Development status:** Transaction 006 native owner identity, isolated server and application controls, synthetic database backup and migration. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -46,3 +46,7 @@ Scoped server diagnostics expose actual managed-worker uptime/status and the mos
 ## Development 0.1.0-dev.6 — Transaction 005
 
 The registered synthetic application now runs actual fixed, deterministic versioned zipapp candidates in a private test directory. Exact candidate SHA-256, before/current configuration and generation, expiry, restart impact and actor/device/session scope bind the preview. Separate approved execution starts the selected package, verifies its reported version/readiness and returns a durable audit receipt; a failed candidate restores the prior verified process. No arbitrary executable or real application deployment. Run `python tests/app_actions.py candidate` and `python tests/owner_identity.py candidate` plus existing server/targets/policy/smoke tests. [005 evidence](docs/transactions/005-APPLICATION_CONTROLS.md). Next: isolated database management.
+
+## Development 0.1.0-dev.7 — Transaction 006
+
+Registered synthetic SQLite owning fixture: bounded health/schema/size and backup status, exact AES-GCM encrypted snapshots, verified isolated restores (never overwrite or promote), and a checksummed additive migration requiring a matching current backup. Separate owner database scopes and durable preview/approval/execution audit. No SQL input, raw records, production database, credentials or path from the client. Foundation's existing recovery and migration components remain authoritative. Use the hash-locked Foundation CPython 3.12 Linux x86_64 dependencies in `requirements-offline-linux-x64.lock` (cryptography 50.0.0); obtain target-specific approved wheels separately for ARM. Run `python tests/db_actions.py candidate` and `python tests/owner_identity.py candidate` plus existing regression tests. [006 evidence](docs/transactions/006-DATABASE_CONTROLS.md). Next: dedicated owner native clients.

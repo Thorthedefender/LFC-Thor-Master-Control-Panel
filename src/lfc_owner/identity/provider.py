@@ -6,14 +6,15 @@ from ..targets.inventory import TargetInventory
 from ..targets.actions import ServerActions
 from ..targets.server_diagnostics import ServerDiagnostics
 from ..targets.app_actions import ApplicationActions
+from ..targets.db_actions import DatabaseActions
 
-ROUTE=re.compile(r"/owner/v1/(windows|android)/orgs/([a-f0-9-]{36})/events/([a-f0-9-]{36})/devices/([a-f0-9-]{36})/(enroll|session-open|session-status|step-up|session-close|revoke|targets-list|target-status|server-preview|server-approve|server-execute|server-diagnostics|server-config-preview|app-status|app-preview|app-approve|app-execute)")
-FIELDS={"enroll":set(),"session-open":set(),"session-status":{"session"},"step-up":{"session"},"session-close":{"session"},"revoke":{"session"},"targets-list":{"session"},"target-status":{"session","target_id"},"server-preview":{"session","operation_id","target_id","action"},"server-approve":{"session","operation_id","digest"},"server-execute":{"session","operation_id","digest"},"server-diagnostics":{"session","target_id"},"server-config-preview":{"session","target_id","proposed"},"app-status":{"session","target_id"},"app-preview":{"session","operation_id","target_id","candidate_sha256"},"app-approve":{"session","operation_id","digest"},"app-execute":{"session","operation_id","digest"}}
+ROUTE=re.compile(r"/owner/v1/(windows|android)/orgs/([a-f0-9-]{36})/events/([a-f0-9-]{36})/devices/([a-f0-9-]{36})/(enroll|session-open|session-status|step-up|session-close|revoke|targets-list|target-status|server-preview|server-approve|server-execute|server-diagnostics|server-config-preview|app-status|app-preview|app-approve|app-execute|db-status|db-preview|db-approve|db-execute)")
+FIELDS={"enroll":set(),"session-open":set(),"session-status":{"session"},"step-up":{"session"},"session-close":{"session"},"revoke":{"session"},"targets-list":{"session"},"target-status":{"session","target_id"},"server-preview":{"session","operation_id","target_id","action"},"server-approve":{"session","operation_id","digest"},"server-execute":{"session","operation_id","digest"},"server-diagnostics":{"session","target_id"},"server-config-preview":{"session","target_id","proposed"},"app-status":{"session","target_id"},"app-preview":{"session","operation_id","target_id","candidate_sha256"},"app-approve":{"session","operation_id","digest"},"app-execute":{"session","operation_id","digest"},"db-status":{"session","target_id"},"db-preview":{"session","operation_id","target_id","kind","snapshot_id"},"db-approve":{"session","operation_id","digest"},"db-execute":{"session","operation_id","digest"}}
 METHODS={"enroll":"enroll","session-open":"open","session-status":"status","step-up":"step_up","session-close":"close","revoke":"revoke"}
 
 
 class OwnerIdentityProvider:
-    def __init__(self,sessions,inventory=None,actions=None,app_actions=None):
+    def __init__(self,sessions,inventory=None,actions=None,app_actions=None,db_actions=None):
         if type(sessions) is not OwnerSessions:raise ValueError("Explicit owner sessions required")
         contract=json.loads(files("lfc_owner.identity").joinpath("owner-session-v1.json").read_text())
         if contract["client_audiences"]!=CLIENTS or {k:set(v) for k,v in contract["commands"].items()}!=FIELDS or contract["owner_operations_enabled"] is not False:
@@ -21,6 +22,8 @@ class OwnerIdentityProvider:
         if inventory is not None and type(inventory) is not TargetInventory:raise ValueError("Explicit registered test inventory required")
         if actions is not None and type(actions) is not ServerActions:raise ValueError("Explicit isolated test action provider required")
         if app_actions is not None and type(app_actions) is not ApplicationActions:raise ValueError("Explicit isolated app provider required")
+        if db_actions is not None and type(db_actions) is not DatabaseActions:raise ValueError("Explicit isolated db provider required")
+        self.db_actions=db_actions
         self.app_actions=app_actions
         self.sessions,self.inventory,self.actions=sessions,inventory,actions
         self.diagnostics=ServerDiagnostics(actions) if actions else None
@@ -33,6 +36,13 @@ class OwnerIdentityProvider:
         try:
             args=(client,token,org,event,device)
             if "session" in body:args+= (body["session"],)
+            if command in ("db-status","db-preview","db-approve","db-execute"):
+                if self.db_actions is None:return 503,{"code":"UNAVAILABLE"}
+                p,row=self.sessions.require_db_action(*args,"owner.db."+command.split("-")[1])
+                if command=="db-status":return 200,self.db_actions.status(row,body["target_id"])
+                if command=="db-preview":return 200,self.db_actions.preview(p,row,body["operation_id"],body["target_id"],body["kind"],body["snapshot_id"])
+                if command=="db-approve":return 200,self.db_actions.approve(p,row,body["operation_id"],body["digest"])
+                return 200,self.db_actions.execute(p,row,body["operation_id"],body["digest"])
             if command in ("app-status","app-preview","app-approve","app-execute"):
                 if self.app_actions is None:return 503,{"code":"UNAVAILABLE"}
                 p,row=self.sessions.require_app_action(*args,"owner.app."+command.split("-")[1])
