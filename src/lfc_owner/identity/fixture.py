@@ -16,7 +16,7 @@ from lfc_foundation.values import new_id
 from .sessions import CLIENTS,OwnerSessions
 from .provider import OwnerIdentityProvider
 
-SCOPES="owner.status.read owner.device.enroll owner.device.revoke owner.action.preview owner.target.read owner.server.preview owner.server.approve owner.server.execute"
+SCOPES="owner.status.read owner.device.enroll owner.device.revoke owner.action.preview owner.target.read owner.server.preview owner.server.approve owner.server.execute owner.server.diagnostics owner.server.config-preview"
 
 
 @contextmanager
