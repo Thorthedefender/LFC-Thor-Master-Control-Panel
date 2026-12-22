@@ -46,6 +46,7 @@ def run(candidate):
                 assert call("windows","session-status",{"session":ws},device=devices["android"])[0]==403
                 state=call("windows","session-status",{"session":ws});assert state[0]==200 and state[1]["owner_mfa"] and not state[1]["owner_operations_enabled"]
                 assert call("windows","summary-status",{"session":ws})[0]==503
+                assert call("windows","update-status",{"session":ws})[0]==503
                 listing=call("windows","targets-list",{"session":ws});assert listing[0]==200
                 rows=listing[1]["targets"];assert len(rows)==3 and {r["kind"] for r in rows}=={"server","application","database"}
                 for target in rows:

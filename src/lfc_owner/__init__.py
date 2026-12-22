@@ -1,3 +1,3 @@
 """LFC-owned owner control plane, test-only scaffold."""
-VERSION = "0.1.0-dev.9"
+VERSION = "0.1.0-dev.10"
 SERVICE = "LFC-Thor-Master-Control-Panel"

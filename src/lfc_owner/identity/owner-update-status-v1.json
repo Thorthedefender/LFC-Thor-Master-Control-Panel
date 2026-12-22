@@ -1,0 +1,12 @@
+{
+  "provider": "LFC-Thor-Master-Control-Panel",
+  "version": "1.0.0",
+  "profile": "test",
+  "base_contract": "owner-session-v1.json",
+  "command": "update-status",
+  "fields": ["session"],
+  "scope": "owner.update.read",
+  "response": "Foundation update-status-v1.0.0 envelope (org/event-bound, independently pinned, redacted, no stale fallback)",
+  "operations_enabled": false,
+  "native_audiences": ["lfc-owner-windows-api", "lfc-owner-android-api"]
+}
