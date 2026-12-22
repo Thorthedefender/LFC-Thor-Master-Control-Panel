@@ -43,6 +43,16 @@ def run(candidate):
                 assert call("android","session-status",{"session":ws})[0]==403
                 assert call("windows","session-status",{"session":ws},device=devices["android"])[0]==403
                 state=call("windows","session-status",{"session":ws});assert state[0]==200 and state[1]["owner_mfa"] and not state[1]["owner_operations_enabled"]
+                listing=call("windows","targets-list",{"session":ws});assert listing[0]==200
+                rows=listing[1]["targets"];assert len(rows)==3 and {r["kind"] for r in rows}=={"server","application","database"}
+                for target in rows:
+                    assert target["status"]=="not-probed" and "origin" not in target
+                    status,row=call("windows","target-status",{"session":ws,"target_id":target["target_id"]});assert status==200
+                    assert row["status"]=="ready" and row["compatible"] and row["resource_sample"]["rss_kib"]>0
+                    assert "origin" not in row and row["target_id"]==target["target_id"]
+                assert call("windows","target-status",{"session":ws,"target_id":id()})[0]==403
+                assert call("windows","target-status",{"session":ws,"target_id":rows[0]["target_id"],"origin":"https://example.invalid"})[0]==400
+                assert call("android","targets-list",{"session":ws})[0]==403
                 evidence=call("windows","step-up",{"session":ws});assert evidence[0]==200 and evidence[1]["state"]=="fresh" and not evidence[1]["owner_operations_enabled"]
                 assert call("windows","execute",{"session":ws})[0]==404
                 assert call("windows","revoke",{"session":ws})==(200,{"state":"revoked"})
