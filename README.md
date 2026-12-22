@@ -62,3 +62,15 @@ python tests/windows_native_build.py candidate master-dev7.pyz /verified/llvm-mi
 ```
 
 Exact dev.7 provider/contract and Foundation dev.20 pins. Use the archive SHA-256 in `config/windows-cross-toolchain.json` to verify the toolchain before extraction. [007 evidence](docs/transactions/007-WINDOWS_OWNER_CLIENT.md). Portable actual TLS and cross-build do not establish physical Windows GUI, Credential Manager or approved network acceptance. No official Authenticode or production release. Next: dedicated Android owner client.
+
+## Transaction 008 — Dedicated owner Android client 0.1.0-dev.1
+
+Separate application ID `lfc.owner.android`, standard API 26–35 Android platform controls, scrollable owner workspace and protected window. Default APK is disconnected; a separate explicit fixture APK embeds only the public synthetic TLS certificate, origin and scope UUIDs, never an owner proof. Android-specific owner proof/enrollment/session and exact typed server/application/database previews, separate approval/execution and exact receipt reconciliation; no offline privileged actions. Sign-out/background clears the screen and closes the short session best-effort. Optional test proof storage is AES-GCM authenticated using a separate non-exportable AndroidKeyStore key and scope-bound AAD; never shares ordinary staff/attendee storage and does not persist sessions.
+
+```sh
+python scripts/build_android.py --candidate candidate --provider master-dev7.pyz --output-dir dist/android --mode apk --sdk /verified/android-sdk
+python scripts/build_android.py --candidate candidate --provider master-dev7.pyz --output-dir dist/fixture --mode apk --sdk /verified/android-sdk --test-fixture public-fixture.json
+python tests/android_owner.py candidate master-dev7.pyz /verified/android-sdk
+```
+
+The exact fixture JSON accepts only `origin`, `org_id`, `event_id`, and `test_ca_file` (one public certificate PEM). The fixture service supplies separate Android proof files; enter only synthetic proof in the masked field. Actual Java TLS and API35 APK build are verified. [008 evidence](docs/transactions/008-ANDROID_OWNER_CLIENT.md). Physical phone/foldable, accessibility, AndroidKeyStore runtime, official signing and approved direct network acceptance remain pending. Next: owning provider summaries and cross-client integration.
