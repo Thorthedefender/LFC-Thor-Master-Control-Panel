@@ -13,6 +13,7 @@ def test_renderers(root,org,event):
             "host_platform":"linux-x86_64-cpython312","current":current,"pending":None,"highwater":1,
             "blocked":False,"journal_result":"activated","live_health_verified":False}}
     cases=[(baseline,"Committed sequence 1")]
+    arm_case=deepcopy(baseline);arm_case["update"]["host_platform"]="linux-armv7-cpython313";cases.append((arm_case,"linux-armv7-cpython313"))
     pending=deepcopy(baseline);pending["update"].update(pending=current|{"sequence":2},highwater=2,journal_result="activating")
     cases.append((pending,"Pending sequence 2"))
     blocked=deepcopy(baseline);blocked["update"].update(highwater=2,blocked=True,journal_result="manual-recovery-required")
@@ -21,7 +22,7 @@ def test_renderers(root,org,event):
         pending=None,highwater=None,blocked=None,journal_result=None)
     cases.append((busy,"No cached release shown."))
     rejected=[baseline|{"sampled_at_epoch":69},baseline|{"event_id":uid()},baseline|{"private_path":"/private"}]
-    for invalid in ({"status":"busy"},{"live_health_verified":True},{"highwater":0},{"blocked":True},
+    for invalid in ({"status":"busy"},{"live_health_verified":True},{"highwater":0},{"blocked":True},{"host_platform":"linux-armv7-cpython314"},
         {"current":current|{"path":"/private"}},{"current":current|{"components":current["components"]|{"owner-service":"/private"}}}):
         rejected.append(baseline|{"update":baseline["update"]|invalid})
     cases.extend((value,None) for value in rejected)
@@ -93,7 +94,7 @@ def run(candidate,updater,native=False,arm=False):
                         assert call("windows","update-status",{"session":sessions["windows"],"origin":"https://example.invalid"})[0]==400
                         assert call("browser","update-status",{"session":sessions["windows"]})[0]==404
                         def native_read(client,expect):
-                            args=[origin,str(cert),org,event,uid(),meta["proof_files"][client],"update-status"]
+                            args=[origin,str(cert),org,event,uid(),meta["proof_files"][client],"update-status-arm313" if arm else "update-status"]
                             if client=="windows":command=[str(next((root/"windows").iterdir())),*args]
                             else:command=["java","-cp",str(next((root/"android").glob("*.jar"))),"lfc.owner.android.PortableMain",*args]
                             result=subprocess.run(command,capture_output=True,text=True,timeout=15)

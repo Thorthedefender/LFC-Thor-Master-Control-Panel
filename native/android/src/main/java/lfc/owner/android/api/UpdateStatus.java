@@ -41,7 +41,7 @@ public final class UpdateStatus {
             return out.append("Status: ").append(status).append("\nNo cached release shown.").toString();
         }
         String journal=text(row,"journal_result"),channel=text(row,"channel"),host=text(row,"host_platform");long high=number(row,"highwater");boolean blocked=bool(row,"blocked");
-        if(!channel.matches("development-test|bench-fixture-test")||!host.matches("linux-x86_64-cpython312|linux-armv7-cpython312|linux-aarch64-cpython312")||
+        if(!channel.matches("development-test|bench-fixture-test")||!host.matches("linux-x86_64-cpython312|linux-armv7-cpython312|linux-aarch64-cpython312|linux-armv7-cpython313")||
             !journal.matches("not-started|activating|activated|rollback-verified|manual-recovery-required")||high<0||high>2147483647L)throw deny();
         out.append("Channel: ").append(channel).append("\nHost: ").append(host).append("\nJournal: ").append(journal).append("\nHighwater: ").append(high).append('\n');
         long current=release(row,"current",out),pending=release(row,"pending",out);

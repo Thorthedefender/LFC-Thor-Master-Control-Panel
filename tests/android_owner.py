@@ -17,6 +17,8 @@ def run(candidate,provider,sdk):
             subprocess.run(cmd,check=True,timeout=120)
             return next(dest.iterdir())
         jar=build("portable","portable");assert jar.read_bytes()==build("portable2","portable").read_bytes()
+        classes=work/"recovery-classes";classes.mkdir()
+        subprocess.run(["java","-m","jdk.compiler/com.sun.tools.javac.Main","-source","8","-target","8","-Xlint:all,-options","-Werror","-cp",str(jar),"-d",str(classes),str(ROOT/"tests/OwnerRecoveryTest.java")],check=True,timeout=40)
         apk=build("apk","apk");assert apk.read_bytes()==build("apk2","apk").read_bytes()
         args=[sys.executable,str(provider),"--foundation-candidate",str(candidate),"--config",str(config),"--test-tls-cert",str(cert),"--test-tls-key",str(key),"owner-fixture"]
         with subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,cwd=work) as proc:
@@ -31,6 +33,9 @@ def run(candidate,provider,sdk):
                 assert call("android","deny",other).returncode==2
                 allowed=call("android","workflow");assert allowed.returncode==0,allowed
                 print(allowed.stdout.strip())
+                recovery=subprocess.run(["java","-cp",str(jar)+":"+str(classes),"lfc.owner.android.OwnerRecoveryTest",origin,str(cert),info["org_id"],info["event_id"],str(uuid.uuid4()),info["proof_files"]["android"],str(work)],capture_output=True,text=True,timeout=45)
+                assert recovery.returncode==0,recovery
+                print(recovery.stdout.strip())
                 fixture=work/"fixture.json";fixture.write_text(json.dumps({"origin":origin,"org_id":info["org_id"],"event_id":info["event_id"],"test_ca_file":str(cert)}))
                 protected=build("fixture","apk",fixture)
                 assert protected.read_bytes()==build("fixture2","apk",fixture).read_bytes() and apk.read_bytes()!=protected.read_bytes()

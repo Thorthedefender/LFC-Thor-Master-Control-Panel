@@ -20,6 +20,8 @@ import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import lfc.owner.android.api.OwnerClient;
+import lfc.owner.android.api.OwnerPresentation;
+import lfc.owner.android.api.OwnerOperationJournal;
 
 /** Dedicated owner APK. No browser, staff identity, offline privileged actions or production origin. */
 public final class MainActivity extends Activity {
@@ -28,9 +30,21 @@ public final class MainActivity extends Activity {
     private volatile boolean active;
     private boolean busy,connected,closing,selectingProfile;
     private Button importProfile,clearProfile,refreshTargets;
-    private Spinner targetPicker;
-    private volatile java.util.List<TargetChoice> choices=java.util.Collections.emptyList();
-    private java.util.List<TargetChoice> renderedChoices=null;
+    private Spinner targetPicker,category,argumentPicker;
+    private volatile java.util.List<OwnerPresentation.Target> choices=java.util.Collections.emptyList();
+    private volatile java.util.List<OwnerPresentation.Choice> arguments=java.util.Collections.emptyList();
+    private volatile String argumentTarget="";
+    private java.util.List<OwnerPresentation.Target> renderedChoices=null;
+    private java.util.List<OwnerPresentation.Choice> renderedArguments=null;
+    private int renderedCategory=-1;
+    private final java.util.List<Integer> commandIds=new java.util.ArrayList<>();
+    private static final String[] CATEGORIES={"Overview","Servers","Applications","Databases","Updates"};
+    private static final int[][] GROUPS={{0,13,14,15},{1,2,3,4,5,6},{1,7,8},{1,9,10,11,12},{15,16,17}};
+    private static final String[] KINDS={"","server","application","database",""};
+    private OwnerClient.PendingView shownPending;
+    private boolean recoveryReady;
+    private final android.os.Handler expiryWatch=new android.os.Handler(android.os.Looper.getMainLooper());
+    private ScrollView scroll;
     private OwnerClient client;
     private OwnerDeviceVault vault;
     private LinearLayout panel;
@@ -43,7 +57,7 @@ public final class MainActivity extends Activity {
     private interface Task {String run()throws Exception;}
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        ScrollView scroll=new ScrollView(this);panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(16),dp(16),dp(16),dp(16));
+        scroll=new ScrollView(this);panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(16),dp(16),dp(16),dp(16));
         panel.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);scroll.addView(panel);setContentView(scroll);
         TextView title=text("LFC Thor Master Control Panel",22);if(android.os.Build.VERSION.SDK_INT>=28)title.setAccessibilityHeading(true);
         text("Owner-only • isolated test build • no production access",16);
@@ -61,24 +75,49 @@ public final class MainActivity extends Activity {
         proof=input("Synthetic Android owner MFA proof",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD,4096);
         remember=check("Remember encrypted test proof (optional)");load=check("Load saved test proof");
         connect=button("Enroll / verify owner session");forget=button("Forget local test proof");
-        refreshTargets=button("Load registered server, application and database targets");
+        refreshTargets=button("Refresh registered targets");
+        category=new Spinner(this);category.setSaveEnabled(false);category.setContentDescription("Owner management workspace");
+        ArrayAdapter<String> categories=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,CATEGORIES);categories.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        category.setAdapter(categories);panel.addView(category);
         targetPicker=new Spinner(this);targetPicker.setContentDescription("Registered owner test target");targetPicker.setSaveEnabled(false);panel.addView(targetPicker);
-        target=input("Registered target UUID (or select above)",InputType.TYPE_CLASS_TEXT,36);op=input("Stable operation UUID",InputType.TYPE_CLASS_TEXT,36);
+        target=input("Verified registered target UUID",InputType.TYPE_CLASS_TEXT,36);target.setFocusable(false);op=input("Stable operation UUID",InputType.TYPE_CLASS_TEXT,36);op.setFocusable(false);
         targetPicker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
-            public void onItemSelected(android.widget.AdapterView<?> p,View v,int position,long id){Object chosen=p.getItemAtPosition(position);if(chosen instanceof TargetChoice)target.setText(((TargetChoice)chosen).id);}
-            public void onNothingSelected(android.widget.AdapterView<?> p){}
+            public void onItemSelected(android.widget.AdapterView<?> p,View v,int position,long id){
+                Object item=p.getItemAtPosition(position);String next=item instanceof OwnerPresentation.Target?((OwnerPresentation.Target)item).id:"";
+                target.setText(next);if(!next.equals(argumentTarget)){arguments=java.util.Collections.emptyList();argumentTarget="";renderArguments();}
+                controls();
+            }
+            public void onNothingSelected(android.widget.AdapterView<?> p){target.setText("");controls();}
         });
-        refreshTargets.setOnClickListener(v->work(()->{if(client==null)throw new IllegalStateException();choices=parseTargets(client.targets());return targetList(choices);},false));
-        newOp=button("Create new operation UUID");newOp.setOnClickListener(v->op.setText(UUID.randomUUID().toString()));
-        arg=input("Command argument",InputType.TYPE_CLASS_TEXT,128);
-        command=new Spinner(this);command.setSaveEnabled(false);command.setContentDescription("Typed owner command");
-        ArrayAdapter<String> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,COMMANDS);adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);command.setAdapter(adapter);panel.addView(command);
+        refreshTargets.setOnClickListener(v->work(()->{if(client==null)throw new IllegalStateException();choices=OwnerPresentation.targets(client.targets());return targetList(choices);},false));
+        newOp=button("Create new operation UUID");newOp.setOnClickListener(v->{
+            if(shownPending!=null&&shownPending.blocksNew()){output.setText("Reconcile the exact pending operation first.");return;}
+            op.setText(UUID.randomUUID().toString());preview="";controls();
+        });
+        arg=input("Typed command argument",InputType.TYPE_CLASS_TEXT,128);
+        argumentPicker=new Spinner(this);argumentPicker.setSaveEnabled(false);argumentPicker.setContentDescription("Registered application candidate or database backup");panel.addView(argumentPicker);
+        command=new Spinner(this);command.setSaveEnabled(false);command.setContentDescription("Typed owner command");panel.addView(command);
+        command.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(android.widget.AdapterView<?> p,View v,int position,long id){controls();}
+            public void onNothingSelected(android.widget.AdapterView<?> p){controls();}
+        });
+        argumentPicker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(android.widget.AdapterView<?> p,View v,int position,long id){controls();}
+            public void onNothingSelected(android.widget.AdapterView<?> p){controls();}
+        });
+        category.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
+            public void onItemSelected(android.widget.AdapterView<?> p,View v,int position,long id){renderWorkspace();controls();}
+            public void onNothingSelected(android.widget.AdapterView<?> p){controls();}
+        });
         run=button("Read / preview");approve=button("Approve exact preview");execute=button("Execute / reconcile exact");signout=button("Sign out");revoke=button("Revoke synthetic device");
         output=text("Enter the separate Android synthetic owner proof.",16);output.setTextIsSelectable(true);output.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         connect.setOnClickListener(v->connect());forget.setOnClickListener(v->work(()->{vault().forget();return "Saved test proof removed.";},false));
         run.setOnClickListener(v->readOrPreview());approve.setOnClickListener(v->confirm(true));execute.setOnClickListener(v->confirm(false));
-        signout.setOnClickListener(v->disconnect(false));revoke.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("Revoke synthetic device?").setNegativeButton("Cancel",null).setPositiveButton("Revoke",(d,w)->disconnect(true)).show());
-        controls();
+        signout.setOnClickListener(v->requestSignout());revoke.setOnClickListener(v->{
+            if(shownPending!=null&&shownPending.blocksNew())return;
+            new AlertDialog.Builder(this).setTitle("Revoke synthetic device?").setNegativeButton("Cancel",null).setPositiveButton("Revoke",(d,w)->disconnect(true)).show();
+        });
+        renderWorkspace();controls();expiryWatch.postDelayed(expiryCheck,1000);
     }
     private int dp(int v){return (int)(getResources().getDisplayMetrics().density*v+.5f);}
     private TextView text(String value,int size){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setSaveEnabled(false);panel.addView(t);return t;}
@@ -88,39 +127,72 @@ public final class MainActivity extends Activity {
     private Button button(String name){Button b=new Button(this);b.setText(name);b.setAllCaps(false);b.setMinHeight(dp(48));panel.addView(b);return b;}
     private CheckBox check(String name){CheckBox v=new CheckBox(this);v.setText(name);v.setSaveEnabled(false);panel.addView(v);return v;}
     private OwnerDeviceVault vault()throws Exception{if(vault==null)vault=new OwnerDeviceVault(this,RuntimeOwnerBench.origin(),RuntimeOwnerBench.org(),RuntimeOwnerBench.event(),RuntimeOwnerBench.ca(),RuntimeOwnerBench.device());return vault;}
-    private static final class TargetChoice {
-        final String id,kind,name;
-        TargetChoice(String id,String kind,String name){this.id=id;this.kind=kind;this.name=name;}
-        @Override public String toString(){return name+" • "+kind;}
-    }
-    private static java.util.List<TargetChoice> parseTargets(Map<String,Object> data){
-        Object rows=data.get("targets");
-        if(!(rows instanceof java.util.List)||((java.util.List<?>)rows).size()>100)throw new IllegalArgumentException("Invalid targets");
-        java.util.List<TargetChoice> out=new java.util.ArrayList<>();java.util.Set<String> unique=new java.util.HashSet<>();
-        for(Object row:(java.util.List<?>)rows){
-            if(!(row instanceof Map))throw new IllegalArgumentException("Invalid target");
-            Object t=((Map<?,?>)row).get("target_id"),k=((Map<?,?>)row).get("kind"),n=((Map<?,?>)row).get("name");
-            if(!(t instanceof String)||!((String)t).matches("[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}")||!(k instanceof String)||!(n instanceof String)||((String)n).length()>128||!unique.add((String)t))throw new IllegalArgumentException("Invalid target");
-            out.add(new TargetChoice((String)t,(String)k,(String)n));
-        }
-        return java.util.Collections.unmodifiableList(out);
-    }
-    private static String targetList(java.util.List<TargetChoice> items){
+    private final Runnable expiryCheck=new Runnable(){public void run(){
+        if(!active)return;
+        if(connected&&!busy&&(client==null||!client.active())){leave();finish();return;}
+        expiryWatch.postDelayed(this,1000);
+    }};
+    private static String targetList(java.util.List<OwnerPresentation.Target> items){
         if(items.isEmpty())return "No registered targets in this scope.";
-        StringBuilder result=new StringBuilder("Registered targets:\n");
-        for(TargetChoice item:items)result.append(item.toString()).append("\n").append(item.id).append("\n");
+        StringBuilder result=new StringBuilder("Registered targets: "+items.size()+"\n");
+        for(OwnerPresentation.Target item:items)result.append(item.toString()).append("\n").append(item.id).append("\n");
         return result.toString();
     }
-    private void renderTargets(){
-        if(targetPicker==null||choices==renderedChoices)return;renderedChoices=choices;
-        ArrayAdapter<TargetChoice> adapter=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,choices);
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);targetPicker.setAdapter(adapter);
+    private int group(){int selected=category==null?0:category.getSelectedItemPosition();return selected<0||selected>=GROUPS.length?0:selected;}
+    private int selectedCommand(){int row=command==null?-1:command.getSelectedItemPosition();return row>=0&&row<commandIds.size()?commandIds.get(row):-1;}
+    private boolean previewCommand(int choice){return (choice>=4&&choice<=6)||choice==8||(choice>=10&&choice<=12);}
+    private OwnerPresentation.Target chosenTarget(){Object item=targetPicker==null?null:targetPicker.getSelectedItem();return item instanceof OwnerPresentation.Target?(OwnerPresentation.Target)item:null;}
+    private OwnerPresentation.Choice chosenArgument(){Object item=argumentPicker.getSelectedItem();return item instanceof OwnerPresentation.Choice?(OwnerPresentation.Choice)item:null;}
+    private void renderWorkspace(){
+        if(category==null||command==null||targetPicker==null)return;
+        int group=group();boolean changed=group!=renderedCategory;
+        if(changed){
+            renderedCategory=group;commandIds.clear();java.util.List<String> labels=new java.util.ArrayList<>();
+            for(int id:GROUPS[group]){commandIds.add(id);labels.add(COMMANDS[id]);}
+            ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,labels);a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);command.setAdapter(a);
+        }
+        if(changed||renderedChoices!=choices){
+            String prior=target.getText().toString();renderedChoices=choices;
+            java.util.List<OwnerPresentation.Target> filtered=OwnerPresentation.filter(choices,KINDS[group]);int select=0;
+            for(int i=0;i<filtered.size();i++)if(filtered.get(i).id.equals(prior))select=i;
+            ArrayAdapter<OwnerPresentation.Target> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,filtered);a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);targetPicker.setAdapter(a);
+            if(filtered.isEmpty())target.setText("");else targetPicker.setSelection(select);
+        }
+        renderArguments();
+    }
+    private void renderArguments(){
+        if(argumentPicker==null||arguments==renderedArguments)return;
+        renderedArguments=arguments;
+        ArrayAdapter<OwnerPresentation.Choice> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,arguments);a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);argumentPicker.setAdapter(a);
     }
     private void controls(){
-        if(output==null)return;boolean idle=active&&!busy;
-        for(View v:new View[]{connect,proof,remember,load,forget,importProfile})v.setEnabled(idle&&!connected);
-        clearProfile.setEnabled(idle&&!connected&&RuntimeOwnerBench.hasSelection());
-        for(View v:new View[]{run,approve,execute,target,op,arg,command,signout,revoke,newOp,refreshTargets,targetPicker})v.setEnabled(idle&&connected);
+        if(output==null)return;boolean idle=active&&!busy;boolean dynamic=RuntimeOwnerBench.hasSelection();
+        for(View v:new View[]{connect,proof,importProfile})v.setEnabled(idle&&!connected);
+        for(View v:new View[]{remember,load,forget})v.setEnabled(idle&&!connected&&!dynamic);
+        clearProfile.setEnabled(idle&&!connected&&dynamic);
+        for(View v:new View[]{proof,connect,remember,load,forget})v.setVisibility(connected?View.GONE:View.VISIBLE);
+        if(dynamic){remember.setVisibility(View.GONE);load.setVisibility(View.GONE);forget.setVisibility(View.GONE);}
+        for(View v:new View[]{category,command,run,refreshTargets,signout,revoke})v.setVisibility(connected?View.VISIBLE:View.GONE);
+        boolean targetNeeded=connected&&group()>=1&&group()<=3;
+        targetPicker.setVisibility(targetNeeded?View.VISIBLE:View.GONE);target.setVisibility(targetNeeded?View.VISIBLE:View.GONE);
+        int choice=selectedCommand();boolean previewAction=previewCommand(choice),blocked=shownPending!=null&&shownPending.blocksNew();
+        boolean candidateChoice=choice==8||choice==11||choice==12;
+        arg.setVisibility(connected&&choice==3?View.VISIBLE:View.GONE);
+        if(choice==3){arg.setHint("Heartbeat 50–500, timeout 500–5000 ms");arg.setContentDescription("Heartbeat interval and health timeout in milliseconds, comma separated");}
+        argumentPicker.setVisibility(connected&&candidateChoice?View.VISIBLE:View.GONE);
+        op.setVisibility(connected&&(previewAction||shownPending!=null)?View.VISIBLE:View.GONE);
+        newOp.setVisibility(connected&&previewAction?View.VISIBLE:View.GONE);
+        approve.setVisibility(connected&&shownPending!=null?View.VISIBLE:View.GONE);execute.setVisibility(approve.getVisibility());
+        for(View v:new View[]{category,command,refreshTargets,signout})v.setEnabled(idle&&connected);
+        targetPicker.setEnabled(idle&&connected&&targetNeeded&&chosenTarget()!=null);target.setEnabled(false);op.setEnabled(false);
+        arg.setEnabled(idle&&connected&&choice==3);
+        boolean candidateReady=!candidateChoice||(chosenArgument()!=null&&chosenTarget()!=null&&chosenTarget().id.equals(argumentTarget));
+        argumentPicker.setEnabled(idle&&connected&&candidateChoice&&candidateReady&&!blocked);
+        newOp.setEnabled(idle&&connected&&previewAction&&!blocked&&recoveryReady);
+        run.setEnabled(idle&&connected&&(!targetNeeded||chosenTarget()!=null)&&candidateReady&&(!previewAction||(!blocked&&recoveryReady)));
+        approve.setEnabled(idle&&connected&&recoveryReady&&shownPending!=null&&!preview.isEmpty()&&shownPending.canApprove());
+        execute.setEnabled(idle&&connected&&recoveryReady&&shownPending!=null&&!preview.isEmpty()&&shownPending.canExecute());
+        revoke.setEnabled(idle&&connected&&!blocked);
     }
     private void work(Task task,boolean establish){
         if(!active||busy)return;busy=true;controls();output.setText("Working with the scoped test provider…");
@@ -129,15 +201,25 @@ public final class MainActivity extends Activity {
             try{if(!active)throw new IllegalStateException();result=task.run();good=true;}
             catch(Exception ignored){result="Denied, expired or unavailable. If approval/execution was interrupted, reconcile the exact operation; never assume success.";}
             final String answer=result;final boolean ok=good;
-            runOnUiThread(()->{if(!active||isDestroyed())return;busy=false;if(establish)connected=ok;if(ok)renderTargets();output.setText(answer);controls();});
+            runOnUiThread(()->{if(!active||isDestroyed())return;busy=false;if(establish)connected=ok;
+                shownPending=client==null?null:client.pendingView();recoveryReady=client!=null&&client.recoveryAvailable();
+                if(shownPending!=null){preview=shownPending.summary+"\nRecorded state: "+shownPending.state;if(op.getText().length()==0||shownPending.blocksNew()||"previewed".equals(shownPending.state))op.setText(shownPending.operation);}
+                else preview="";
+                if(ok)renderWorkspace();output.setText(answer+(shownPending!=null?"\n\nRecorded exact operation:\n"+preview:""));
+                controls();if(scroll!=null)scroll.post(()->{if(active)scroll.smoothScrollTo(0,output.getTop());});});
         });
     }
     private void connect(){
-        final String entered=proof.getText().toString();proof.setText("");final boolean save=remember.isChecked(),saved=load.isChecked();
+        final String entered=proof.getText().toString();proof.setText("");final boolean save=!RuntimeOwnerBench.hasSelection()&&remember.isChecked(),saved=!RuntimeOwnerBench.hasSelection()&&load.isChecked();
         work(()->{
             if(client!=null)client.close(false);client=null;OwnerDeviceVault storage=vault();String token=saved?storage.load():entered;
             OwnerClient next=RuntimeOwnerBench.client(storage.device,token);
-            try{next.enroll();Map<String,Object> session=next.open();if(save)storage.save(token);client=next;try{choices=parseTargets(next.targets());}catch(Exception unavailable){choices=java.util.Collections.emptyList();}return "Verified owner session. Device "+storage.device+"\n"+targetList(choices);}
+            try{next.enroll();next.open();if(save)storage.save(token);client=next;
+                OwnerOperationJournal journal=null;try{journal=storage.journal();}catch(Exception unavailable){}
+                next.attachRecovery(journal);
+                try{choices=OwnerPresentation.targets(next.targets());}catch(Exception unavailable){choices=java.util.Collections.emptyList();}
+                return "Verified owner session. Device "+storage.device+"\n"+targetList(choices)+(next.recoveryAvailable()?"":"\nEncrypted recovery unavailable: read-only management.");
+            }
             catch(Exception failure){next.close(false);throw failure;}
         },true);
     }
@@ -150,31 +232,48 @@ public final class MainActivity extends Activity {
         return root.toAbsolutePath();
     }
     private void readOrPreview(){
-        final int choice=command.getSelectedItemPosition();final String t=target.getText().toString(),o=op.getText().toString(),a=arg.getText().toString();
+        final int choice=selectedCommand();OwnerPresentation.Target selected=chosenTarget();
+        final String t=selected==null?"":selected.id;
+        if(previewCommand(choice)&&(op.getText().length()==0||(shownPending!=null&&shownPending.state.matches("completed|failed")&&shownPending.operation.equals(op.getText().toString()))))op.setText(UUID.randomUUID().toString());
+        final String o=op.getText().toString();OwnerPresentation.Choice exact=chosenArgument();
+        final String a=(choice==8||choice==11||choice==12)?(exact==null?"":exact.id):arg.getText().toString();
         work(()->{
             if(client==null)throw new IllegalStateException();Map<String,Object> row;
-            boolean isPreview=(choice>=4&&choice<=6)||choice==8||(choice>=10&&choice<=12);
             switch(choice){
-                case 0:choices=parseTargets(client.targets());return targetList(choices);case 1:row=client.targetStatus(t);break;case 2:row=client.serverDiagnostics(t);break;
+                case 0:choices=OwnerPresentation.targets(client.targets());return targetList(choices);
+                case 1:row=client.targetStatus(t);break;case 2:row=client.serverDiagnostics(t);break;
                 case 3:String[] parts=a.split(",",-1);if(parts.length!=2)throw new IllegalArgumentException();row=client.serverConfig(t,Long.parseLong(parts[0]),Long.parseLong(parts[1]));break;
                 case 4:case 5:case 6:row=client.serverPreview(o,t,choice==4?"start":choice==5?"stop":"restart");break;
-                case 7:row=client.applicationStatus(t);break;case 8:row=client.applicationPreview(o,t,a);break;
-                case 9:row=client.databaseStatus(t);break;case 10:row=client.databasePreview(o,t,"backup",null);break;
+                case 7:row=client.applicationStatus(t);arguments=OwnerPresentation.candidates(row);argumentTarget=t;break;
+                case 8:row=client.applicationPreview(o,t,a);break;
+                case 9:row=client.databaseStatus(t);arguments=OwnerPresentation.backups(row);argumentTarget=t;break;
+                case 10:row=client.databasePreview(o,t,"backup",null);break;
                 case 11:case 12:row=client.databasePreview(o,t,choice==11?"restore":"migrate",a);break;
-                case 13:row=client.status();break;case 14:row=client.summaryStatus();break;case 15:return client.updateStatus();case 16:return FixtureUpdateConfig.check();case 17:return FixtureUpdateConfig.enabled()?FixtureUpdateConfig.stage(privateStageRoot()):"No approved test update channel configured.";default:throw new IllegalArgumentException();
+                case 13:row=client.status();break;
+                case 14:return OwnerPresentation.summary(client.summaryStatus());
+                case 15:return client.updateStatus();case 16:return FixtureUpdateConfig.check();
+                case 17:return FixtureUpdateConfig.enabled()?FixtureUpdateConfig.stage(privateStageRoot()):"No approved test update channel configured.";default:throw new IllegalArgumentException();
             }
-            String result=row.toString();if(isPreview)preview=result;return result;
+            if(previewCommand(choice)){OwnerClient.PendingView p=client.pendingView();if(p==null)throw new IllegalStateException();return p.summary;}
+            return row.toString();
         },false);
     }
     private void confirm(boolean approval){
-        if(busy||!connected||preview.isEmpty()){output.setText("Create an exact typed preview first.");return;}
+        if(busy||!connected||shownPending==null||preview.isEmpty()||!recoveryReady||(approval?!shownPending.canApprove():!shownPending.canExecute())){output.setText("Create or recover an exact typed preview first.");return;}
         new AlertDialog.Builder(this).setTitle(approval?"Approve exact test operation?":"Execute/reconcile exact approved test operation?")
             .setMessage(preview).setNegativeButton("Cancel",null).setPositiveButton(approval?"Approve":"Execute",(dialog,which)->work(()->{
                 if(client==null)throw new IllegalStateException();if(approval)client.stepUp();return (approval?client.approve():client.execute()).toString();
             },false)).show();
     }
+    private void requestSignout(){
+        if(shownPending!=null&&shownPending.blocksNew()){
+            new AlertDialog.Builder(this).setTitle("Unresolved exact operation")
+                .setMessage("The encrypted test journal retains the exact operation for the same device and event. Reconnect with a fresh owner proof to reconcile. Leave the current session?")
+                .setNegativeButton("Stay",null).setPositiveButton("Sign out",(d,w)->disconnect(false)).show();
+        }else disconnect(false);
+    }
     private void disconnect(boolean revocation){
-        proof.setText("");preview="";connected=false;choices=java.util.Collections.emptyList();renderTargets();
+        proof.setText("");preview="";connected=false;choices=java.util.Collections.emptyList();arguments=java.util.Collections.emptyList();argumentTarget="";shownPending=null;renderWorkspace();
         work(()->{
             boolean confirmed=client!=null&&client.close(revocation);client=null;
             if(revocation)vault().forget();
@@ -182,7 +281,7 @@ public final class MainActivity extends Activity {
         },false);
     }
     private void leave(){
-        if(closing)return;closing=true;active=false;connected=false;preview="";
+        if(closing)return;closing=true;active=false;connected=false;preview="";expiryWatch.removeCallbacks(expiryCheck);
         if(output!=null){proof.setText("");target.setText("");op.setText("");arg.setText("");output.setText("Disconnected");controls();}
         worker.execute(()->{if(client!=null)client.close(false);client=null;});
         worker.shutdown();

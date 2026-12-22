@@ -12,6 +12,9 @@ import java.util.Base64;
 import java.util.Locale;
 import java.util.UUID;
 import javax.crypto.Cipher;
+import lfc.owner.android.api.OwnerOperationJournal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
@@ -19,11 +22,12 @@ import javax.crypto.spec.GCMParameterSpec;
 /** Optional owner-only encrypted synthetic proof, distinct device ID and non-exportable OS key. */
 final class OwnerDeviceVault {
     private final SharedPreferences prefs;
-    private final String scope,alias;
+    private final String scope,alias,org,event;
+    private final Path operationRoot;
     final String device;
     OwnerDeviceVault(Context context,String origin,String org,String event,String ca)throws Exception{this(context,origin,org,event,ca,null);}
     OwnerDeviceVault(Context context,String origin,String org,String event,String ca,String selected)throws Exception{
-        prefs=context.getSharedPreferences("lfc-owner-test-vault",Context.MODE_PRIVATE);
+        prefs=context.getSharedPreferences("lfc-owner-test-vault",Context.MODE_PRIVATE);this.org=org;this.event=event;operationRoot=context.getFilesDir().toPath().resolve("owner-operation-test");
         scope=hash(origin+"|"+org+"|"+event+"|"+hash(ca)+(selected==null?"":"|"+selected));
         String found=prefs.getString(scope+"-device",null);
         if(found==null){found=selected==null?UUID.randomUUID().toString():selected;if(!prefs.edit().putString(scope+"-device",found).commit())throw new IllegalStateException("Device storage unavailable");}
@@ -44,6 +48,20 @@ final class OwnerDeviceVault {
             generator.generateKey();keys=keyStore();
         }
         return (SecretKey)keys.getKey(alias,null);
+    }
+    OwnerOperationJournal journal()throws Exception{
+        Files.createDirectories(operationRoot);
+        String name=hash(scope+"|"+device);Path path=operationRoot.resolve(name+".lfc");
+        String operationAlias="lfc-owner-operation-test-"+name;KeyStore keys=keyStore();
+        if(!keys.containsAlias(operationAlias)){
+            if(Files.exists(path))throw new IllegalStateException("Owner operation key unavailable; preserve pending record.");
+            KeyGenerator generator=KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES,"AndroidKeyStore");
+            generator.init(new KeyGenParameterSpec.Builder(operationAlias,KeyProperties.PURPOSE_ENCRYPT|KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256).setRandomizedEncryptionRequired(true).build());
+            generator.generateKey();keys=keyStore();
+        }
+        return new OwnerOperationJournal(path,(SecretKey)keys.getKey(operationAlias,null),org,event,device,scope);
     }
     private byte[] aad(){return ("lfc-owner-proof-test|"+scope+"|"+device).getBytes(StandardCharsets.US_ASCII);}
     void save(String proof)throws Exception{

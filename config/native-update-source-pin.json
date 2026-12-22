@@ -1,24 +1,16 @@
 {
-  "files": {
-    "android": {
-      "native/android/src/main/java/lfc/update/NativeOffer.java": "e6d29c361e3da115cf8d36dec702ea5dc7ce3a73008c7d7a7ee488fe938a05d3",
-      "native/android/src/main/java/lfc/update/NativeOfferSource.java": "b14c33aa0dcb382e155cc94dffbe7a8ee7c5228fc996f86da56daa3c8232bfc1",
-      "native/android/src/main/java/lfc/update/NativeStage.java": "f1e76fc50e7a2ea910b1fb46f122a7699ec5976ec4881c3ff9e71bf9324f1db0",
-      "scripts/update_fixture.py": "7c7eabcd8d93774e86c378ff4c713a30d9c56213107b068c6b024fee4cd4fe49"
-    },
-    "windows": {
-      "native/windows/update/update_cng.cpp": "f95dd1f22a1480636e409b84fa4f6d551c2b78e9693f0b70677263e2e336a934",
-      "native/windows/update/update_cng.hpp": "452cf8ec1bca8f24da094ed4e6b4aeae46243374a0dd425409a4e29ec22de668",
-      "native/windows/update/update_receipt.cpp": "e73ef0fbfe698639c81fe57add3e2d9dd81ffdd7dc4777340af9ba206595a2a2",
-      "native/windows/update/update_receipt.hpp": "55466558f7e0cb36914bbd2bd56b54f0b1aac90d7c773a2eb10180ec39b9ed08",
-      "native/windows/update/update_source.cpp": "b6dbb7f4bd968512ec88ea46ba0188dfec3172e438bd9c3d24adb46fe4f7c39f",
-      "native/windows/update/update_source.hpp": "88cfceed7a1c7181e391edaaf187555e6f71f3b53ee51ad5f67d6565e29a8c9c",
-      "native/windows/update/update_winhttp.cpp": "3b3839c5d0501cb6a5984a6b357f61972b7e15a5029e0b9d63ee1cf069165414",
-      "native/windows/update/update_winhttp.hpp": "cadc2723972c651210880ba7d8d582f342f020e7e9d70fd9abd0a0c193cc297a",
-      "scripts/update_fixture.py": "7c7eabcd8d93774e86c378ff4c713a30d9c56213107b068c6b024fee4cd4fe49"
-    }
-  },
   "provider": "LFC-Foundation",
-  "provider_commit": "f4073865bbc28199026bd06ea72997a9f838638f",
-  "provider_version": "0.1.0-dev.28"
+  "provider_version": "0.1.0-dev.29",
+  "provider_commit": "7252125617d1bfec19e00dddb07c9a9e5253b039",
+  "files": {
+    "native/windows/update/update_cng.cpp": "f95dd1f22a1480636e409b84fa4f6d551c2b78e9693f0b70677263e2e336a934",
+    "native/windows/update/update_cng.hpp": "452cf8ec1bca8f24da094ed4e6b4aeae46243374a0dd425409a4e29ec22de668",
+    "native/windows/update/update_receipt.cpp": "abcaf308206f0bcca3662b036d435769adf8c5fd614559516414d14035cdaa72",
+    "native/windows/update/update_receipt.hpp": "55466558f7e0cb36914bbd2bd56b54f0b1aac90d7c773a2eb10180ec39b9ed08",
+    "native/windows/update/update_source.cpp": "b6dbb7f4bd968512ec88ea46ba0188dfec3172e438bd9c3d24adb46fe4f7c39f",
+    "native/windows/update/update_source.hpp": "88cfceed7a1c7181e391edaaf187555e6f71f3b53ee51ad5f67d6565e29a8c9c",
+    "native/windows/update/update_winhttp.cpp": "3b3839c5d0501cb6a5984a6b357f61972b7e15a5029e0b9d63ee1cf069165414",
+    "native/windows/update/update_winhttp.hpp": "cadc2723972c651210880ba7d8d582f342f020e7e9d70fd9abd0a0c193cc297a",
+    "scripts/update_fixture.py": "4c99060bfda0bf62ea7b3a7d5327a1699be1c228f6d8f3c26acdeee0ad97a60f"
+  }
 }
