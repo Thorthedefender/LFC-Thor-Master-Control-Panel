@@ -39,7 +39,7 @@ def main():
                     raise ValueError("Explicit test profile and test certificate/key required.")
                 policy = TlsServerPolicy(args.test_tls_cert.absolute(), args.test_tls_key.absolute())
                 from .identity.fixture import owner_fixture
-                fixture=owner_fixture(config) if args.command=="owner-fixture" else nullcontext((None,{}))
+                fixture=owner_fixture(config,policy) if args.command=="owner-fixture" else nullcontext((None,{}))
                 with fixture as (owner,metadata), LocalServer(args.port, runtime, policy,owner=owner) as server:
                     print(json.dumps({"service": SERVICE, "host": "127.0.0.1", "port": server.server_port,
                                       "transport": "https", "profile": "test", **metadata}), flush=True)

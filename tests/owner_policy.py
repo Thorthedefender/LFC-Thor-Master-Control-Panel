@@ -26,6 +26,7 @@ def run(candidate):
                 owner.enroll("windows",proof,org,event,device)
                 session=owner.open("windows",proof,org,event,device)["session"]
                 self.assertEqual(owner.step_up("windows",proof,org,event,device,session)["state"],"fresh")
+                with self.assertRaises(OwnerDenied):owner.require_target_read("windows",proof,org,event,device,session)
                 now[0]=1061
                 self.assertEqual(owner.status("windows",proof,org,event,device,session)["state"],"verified")
                 with self.assertRaises(OwnerDenied):owner.step_up("windows",proof,org,event,device,session)

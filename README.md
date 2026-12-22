@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Transaction 002 native owner identity and diagnostic service. No live privileged access or production connections.
+**Development status:** Transaction 003 native owner identity, diagnostic service and registered test target inventory. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -30,3 +30,7 @@ Use a disposable test certificate for IP 127.0.0.1 and an owner-only key in a pr
 ## Development 0.1.0-dev.2 — Transaction 002
 
 Exact Foundation dev.20 separate owner-proof package. Explicit local owner fixture supports Windows and Android exclusive MFA proofs, device enrollment, scoped short sessions, step-up freshness, logout/revoke and management denial. Use `owner-fixture` instead of `serve` in the test TLS command above; it prints only temporary proof file paths and scoped org/event metadata. No real issuer or unmanaged action route. Run `python tests/owner_policy.py candidate` and `python tests/owner_identity.py candidate`; see [002 evidence](docs/transactions/002-OWNER_IDENTITY.md).
+
+## Development 0.1.0-dev.3 — Transaction 003
+
+Registered test target inventory and read-only status through the same scoped owner session. Three synthetic fixture target categories (server, application, database) expose actual bounded process memory/storage samples over independent loopback TLS endpoints; no real host/app/database discovery or management. Client can select only registered target UUIDs. Wrong certificate/service, incompatible version, unavailable target and wrong event are explicitly handled. Run `python tests/targets.py candidate`, `python tests/owner_identity.py candidate` and smoke/owner policy tests. [003 evidence](docs/transactions/003-TARGET_INVENTORY.md). Next: typed preview/approval and real isolated test process lifecycle.

@@ -1,6 +1,6 @@
 {
   "provider": "LFC-Thor-Master-Control-Panel",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "profile": "test",
   "route": "/owner/v1/{client}/orgs/{org_id}/events/{event_id}/devices/{device_id}/{command}",
   "method": "POST",
@@ -12,13 +12,29 @@
   "commands": {
     "enroll": [],
     "session-open": [],
-    "session-status": ["session"],
-    "step-up": ["session"],
-    "session-close": ["session"],
-    "revoke": ["session"]
+    "session-status": [
+      "session"
+    ],
+    "step-up": [
+      "session"
+    ],
+    "session-close": [
+      "session"
+    ],
+    "revoke": [
+      "session"
+    ],
+    "targets-list": [
+      "session"
+    ],
+    "target-status": [
+      "session",
+      "target_id"
+    ]
   },
   "owner_operations_enabled": false,
   "step_up": "fresh owner proof evidence, not a managed operation approval or action token",
   "device_binding": "exact owner actor, native client, organization, event and active device",
-  "scope": "synthetic only; no production enrollment, browser endpoint or action execution"
+  "scope": "synthetic only; no production enrollment, browser endpoint or action execution",
+  "target_scope": "server-configured synthetic target IDs; fixed verified loopback TLS; owner.target.read required. No client supplied origin or management authority."
 }

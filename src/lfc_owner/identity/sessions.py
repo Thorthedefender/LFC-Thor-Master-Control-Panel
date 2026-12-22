@@ -118,6 +118,9 @@ class OwnerSessions:
         # Evidence only, not an execution approval token.
         return {"state":"fresh","auth_time_epoch":p.auth_time,"owner_operations_enabled":False}
 
+    def require_target_read(self,client,token,org,event,device,secret):
+        self._session(client,token,org,event,device,secret,"owner.target.read")
+
     def close(self,client,token,org,event,device,secret):
         _,_,digest=self._session(client,token,org,event,device,secret,"owner.status.read")
         with self.lock:self.sessions.pop(digest,None)
