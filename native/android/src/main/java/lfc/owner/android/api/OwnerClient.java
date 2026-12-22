@@ -16,7 +16,7 @@ public final class OwnerClient {
     private Pending pending;
     private static final class Pending {
         final String lane,operation,target,digest;
-        String state="previewed";
+        String state="previewed";long beforeGeneration=-1;
         Pending(String l,String o,String t,String d){lane=l;operation=o;target=t;digest=d;}
     }
     public OwnerClient(String origin,String org,String event,String device,String ca,String proof,LongSupplier clock)throws Exception{
@@ -99,7 +99,9 @@ public final class OwnerClient {
         if(lane.equals("app")&&(!Objects.equals(row.get("candidate_sha256"),data.get("candidate_sha256"))||
             !Objects.equals(object(row.get("candidate")).get("sha256"),data.get("candidate_sha256"))))throw denied();
         if(lane.equals("db")){Map<String,Object> plan=object(row.get("plan"));if(!Objects.equals(plan.get("kind"),data.get("kind"))||!Objects.equals(plan.get("snapshot_id"),data.get("snapshot_id")))throw denied();}
-        pending=new Pending(lane,op,target,digest);return row;
+        long generation=lane.equals("server")?integer(row,"before_generation"):-1;
+        if(lane.equals("server")&&generation<0)throw denied();
+        pending=new Pending(lane,op,target,digest);pending.beforeGeneration=generation;return row;
     }
     private boolean scope(Map<String,Object> row){return "android".equals(text(row,"client"))&&org.equals(text(row,"org_id"))&&event.equals(text(row,"event_id"))&&device.equals(text(row,"device_id"));}
     public Map<String,Object> serverPreview(String op,String target,String action)throws IOException{
@@ -119,6 +121,7 @@ public final class OwnerClient {
             Map<String,Object> row=call(p.lane+"-"+command,fields("operation_id",p.operation,"digest",p.digest));String state=text(row,"state");
             if(!p.operation.equals(text(row,"operation_id"))||!p.target.equals(text(row,"target_id"))||!p.digest.equals(text(row,"digest"))||!scope(row)||
                 (approving?!state.equals("approved"):!state.matches("completed|failed|unknown")))throw denied();
+            if(p.lane.equals("server")&&(integer(row,"before_generation")!=p.beforeGeneration||(!approving&&!state.equals("unknown")&&integer(row,"after_generation")<p.beforeGeneration)))throw denied();
             p.state=state;return row;
         }catch(IOException|RuntimeException failure){p.state=approving?"approval-uncertain":"uncertain";throw failure;}
     }

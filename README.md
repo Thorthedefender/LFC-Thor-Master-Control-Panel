@@ -86,3 +86,7 @@ Both independent native owner clients now expose a typed read-only ecosystem sum
 ## Development 0.1.0-dev.9 — Transaction 010.01
 
 Hardens the isolated server lifecycle API: exact preview now binds the actual worker generation as well as running/stopped state, so a second previously approved restart cannot blindly execute after the first restart returns to running. Exact concurrent same-ID replay returns one terminal receipt, separate native device/client approval denied, bounded parallel health probes tested, browser route denied. [010.01 evidence](docs/transactions/010.01-PARITY_HARDENING.md). Exact Foundation dev.21. Previous native dev.2 remains pinned to dev.8; next exact native dev.3 pin and distribution checks.
+
+## Transaction 010.02 — Exact hardened owner native builds dev.3
+
+Windows and Android native owner dev.3 clients pin exact Master dev.9 contract v1.7.0 and verify before/after worker-generation receipts in addition to exact operation/scope/digest. Both actual portable native workflows, same three-service TLS summary/partial tests and repeated byte-identical x64 PE/API35 APK builds passed. Previous dev.2/dev.8 rollback artifacts unchanged. [010.02 evidence](docs/transactions/010.02-NATIVE_HARDENED_PARITY.md). Next: signed test release packaging and coordinated updater; physical acceptance still pending.
