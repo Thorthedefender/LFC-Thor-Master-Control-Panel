@@ -1,6 +1,6 @@
 {
   "client": "LFC-Thor-Master-Control-Panel-Android",
-  "client_version": "0.1.0-dev.4",
+  "client_version": "0.1.0-dev.5",
   "provider": "LFC-Thor-Master-Control-Panel",
   "provider_version": "0.1.0-dev.10",
   "provider_commit": "9657ef78fa85f0edf4914ef4c5509b1048c01411",
