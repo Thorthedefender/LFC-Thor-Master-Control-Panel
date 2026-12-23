@@ -45,8 +45,11 @@ def build(candidate,provider,out,mode,compiler=None,update_fixture=None,curl=Non
     if ext["version"]!=pin["update_extension_version"] or ext["command"]!="update-status" or ext["scope"]!="owner.update.read" or ext["operations_enabled"]:raise ValueError("Invalid update contract")
     obj=json.loads(contract)
     if obj["version"]!=pin["contract_version"] or obj["client_audiences"]["windows"]!=pin["audience"] or obj["profile"]!="test" or obj["owner_operations_enabled"]:raise ValueError("Owner contract mismatch")
+    for name,key in (("owner-registered-login-v1.json","registered_login_contract_sha256"),("owner-registered-profile-v1.json","registered_profile_contract_sha256")):
+        with ZipFile(provider) as z:raw=z.read("lfc_owner/identity/"+name)
+        if sha256(raw).hexdigest()!=pin[key] or raw!=(ROOT/"src/lfc_owner/identity"/name).read_bytes():raise ValueError("Wrong registered owner contract")
     out=out.absolute();out.mkdir(parents=True,exist_ok=True)
-    artifact=out/("lfc-owner-windows-0.1.0-dev.19.exe" if mode=="windows" else "lfc-owner-windows-portable-0.1.0-dev.19")
+    artifact=out/("lfc-owner-windows-0.1.0-dev.20.exe" if mode=="windows" else "lfc-owner-windows-portable-0.1.0-dev.20")
     if artifact.exists():raise ValueError("Empty build destination required")
     common=["api/client.cpp","api/level0.cpp","api/bench_check.cpp","api/operation_journal.cpp","api/presentation.cpp","api/resource_views.cpp","api/json.cpp","api/transport_common.cpp","api/update_status.cpp","api/host_sample.cpp","connector/owner_device_proof.cpp","connector/bound_transport.cpp"]
     native=ROOT/"native/windows"
@@ -58,7 +61,7 @@ def build(candidate,provider,out,mode,compiler=None,update_fixture=None,curl=Non
         tool=json.loads((ROOT/"config/windows-cross-toolchain.json").read_text())
         version=subprocess.check_output([compiler,"--version"],text=True)
         if tool["llvm"] not in version:raise ValueError("Windows compiler version mismatch")
-        src=common+["win32/secure_transport.cpp","win32/vault.cpp","win32/operation_vault.cpp","win32/workspace.cpp","win32/main.cpp","win32/bound_device_key.cpp"]+[f"update/update_{name}.cpp" for name in ("receipt","source","cng","winhttp","stage","win_store","bench")]
+        src=common+["win32/secure_transport.cpp","win32/vault.cpp","win32/operation_vault.cpp","win32/workspace.cpp","win32/registered_workspace.cpp","win32/main.cpp","win32/bound_device_key.cpp"]+[f"update/update_{name}.cpp" for name in ("receipt","source","cng","winhttp","stage","win_store","bench")]
         src+=[f"bench/{name}.cpp" for name in ("bench_profile","bench_profile_cng","bench_routes","bench_tls","bench_tls_curl","bench_import")]
         flags+=["-DCURL_STATICLIB","-I",str(curl.absolute()/"include"),"-DUNICODE","-D_UNICODE","-D_WIN32_WINNT=0x0A00","-DWINVER=0x0A00"]
         libraries=[str(curl.absolute()/"libcurl.a"),"-municode","-mwindows","-static","-luser32","-lwinhttp","-lbcrypt","-lncrypt","-ladvapi32","-lgdi32","-lcrypt32","-lcomdlg32","-lole32","-lshell32","-luuid","-lsecur32","-lws2_32","-liphlpapi","-Wl,--no-insert-timestamp"]

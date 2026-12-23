@@ -1,4 +1,5 @@
 #include "workspace.hpp"
+#include "registered_workspace.hpp"
 #include "secure_transport.hpp"
 #include "bench_transport.hpp"
 #include "bound_device_key.hpp"
@@ -23,7 +24,7 @@
 namespace lfc::owner {
 namespace {
 constexpr UINT Finished=WM_APP+1;
-enum Id{Origin=100,Org,Event,Device,Proof,Target,Operation,Argument,Command,Connect,Run,Approve,Execute,SignOut,Revoke,Remember,Load,Forget,Output,Import,NewOp,Category,Choice,PrepareBound,ImportBound};
+enum Id{Origin=100,Org,Event,Device,Proof,Target,Operation,Argument,Command,Connect,Run,Approve,Execute,SignOut,Revoke,Remember,Load,Forget,Output,Import,NewOp,Category,Choice,PrepareBound,ImportBound,RegisteredMode};
 constexpr std::array<const wchar_t*,27> choices={L"List registered targets",L"Target health / version",L"Server and test host diagnostics",L"Server config preview (interval,timeout)",L"Server start preview",L"Server stop preview",L"Server restart preview",L"Application status",L"Application update preview (candidate SHA-256)",L"Database status",L"Database backup preview",L"Database restore preview (snapshot UUID)",L"Database migration preview (snapshot UUID)",L"Refresh owner session",L"Ecosystem summary (read-only)",L"Host updater status (read-only)",L"Check signed owner update offer",L"Stage signed owner TEST EXE",L"Create absent test database",L"Update synthetic fixture",L"Reset test database (backup)",L"Delete test database (backup)",L"List approved Master devices",L"Preview selected device change",L"List manual promotion targets",L"Preview selected promotion",L"Review earlier approved-CI bench check"};
 std::wstring widen(std::string_view text){
     if(text.empty())return {};
@@ -36,12 +37,12 @@ std::string narrow(std::wstring_view text){
     std::string result;for(wchar_t c:text){if(c<32||c>126)throw std::invalid_argument("Expected fixture ASCII");result.push_back(static_cast<char>(c));}return result;
 }
 struct Workspace {
-    HWND window=nullptr;HINSTANCE instance=nullptr;std::array<HWND,25> controls{};
+    HWND window=nullptr;HINSTANCE instance=nullptr;std::array<HWND,26> controls{};
     std::unique_ptr<Transport> transport;std::shared_ptr<bench::BenchTls> bench_session;std::shared_ptr<BoundProfile> bound_profile;std::unique_ptr<OwnerClient> owner;std::unique_ptr<OperationJournal> recovery;Scope connected_scope;
     std::vector<presentation::Target> targets;std::vector<std::string> rendered_ids;bool expired_displayed=false;
     std::vector<presentation::Choice> arguments;std::string argument_target,argument_kind;std::chrono::steady_clock::time_point argument_until{};
     std::vector<int> command_ids;
-    std::thread worker;bool busy=false,closing=false;std::wstring pending_display;
+    std::thread worker;bool busy=false,closing=false;int exit_code=0;std::wstring pending_display;
     bool profile_active(){return (!bound_profile||bound_profile->active())&&(!bench_session||bench_session->active(bench::wall_seconds(),bench::monotonic_millis()));}
     bool argument_fresh()const{return std::chrono::steady_clock::now()<argument_until;}
     void clear_arguments(){arguments.clear();argument_kind.clear();argument_target.clear();argument_until={};}
@@ -126,12 +127,13 @@ struct Workspace {
         add(Approve,L"BUTTON",L"Approve preview",BS_PUSHBUTTON|WS_TABSTOP,663,313,150,27);
         add(Execute,L"BUTTON",L"Execute / reconcile exact",BS_PUSHBUTTON|WS_TABSTOP,12,347,220,28);
         add(PrepareBound,L"BUTTON",L"Prepare IPv6 device key",BS_PUSHBUTTON|WS_TABSTOP,240,347,220,28);
-        add(ImportBound,L"BUTTON",L"Import approved IPv6 profile",BS_PUSHBUTTON|WS_TABSTOP,468,347,250,28);
+        add(ImportBound,L"BUTTON",L"Import approved IPv6 profile",BS_PUSHBUTTON|WS_TABSTOP,468,347,220,28);
+        add(RegisteredMode,L"BUTTON",L"Registered status",BS_PUSHBUTTON|WS_TABSTOP,696,347,162,28);
         auto output=add(Output,L"EDIT",L"Disconnected. Isolated synthetic targets only. No production access.",WS_BORDER|WS_TABSTOP|ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|WS_VSCROLL,12,384,846,260);
         SendMessageW(output,EM_SETLIMITTEXT,200000,0);buttons();
     }
     void buttons(){
-        for(Id id:{Connect,Run,Approve,Execute,SignOut,Revoke,Forget,Origin,Org,Event,Device,Proof,Target,Operation,Argument,Command,Remember,Load,Import,NewOp,Category,Choice,PrepareBound,ImportBound})EnableWindow(get(id),!busy);
+        for(Id id:{Connect,Run,Approve,Execute,SignOut,Revoke,Forget,Origin,Org,Event,Device,Proof,Target,Operation,Argument,Command,Remember,Load,Import,NewOp,Category,Choice,PrepareBound,ImportBound,RegisteredMode})EnableWindow(get(id),!busy);
         if(bench_session||bound_profile){for(Id id:{Origin,Org,Event,Device,Remember,Load,Forget})EnableWindow(get(id),FALSE);}
         if(!busy){
             EnableWindow(get(Run),owner&&owner->active()&&(command()<22||bound_profile)&&(!choice_needed()||!selected_argument().empty()));
@@ -175,6 +177,7 @@ struct Workspace {
     }
     void do_command(Id id){
         if(busy)return;
+        if(id==RegisteredMode){if(owner){show(L"Sign out before switching workspaces.");return;}exit_code=open_registered_workspace;DestroyWindow(window);return;}
         if(id==PrepareBound){
             if(owner){show(L"Sign out before preparing a device.");return;}
             start([]{return widen(public_enrollment_records(prepare_bound_device()));});return;
@@ -305,7 +308,7 @@ LRESULT CALLBACK window_proc(HWND hwnd,UINT message,WPARAM wparam,LPARAM lparam)
         case WM_SIZE:if(w->get(Output)&&wparam!=SIZE_MINIMIZED)MoveWindow(w->get(Output),12,384,std::max(250,static_cast<int>(LOWORD(lparam))-24),std::max(80,static_cast<int>(HIWORD(lparam))-398),TRUE);return 0;
         case WM_GETMINMAXINFO:{auto* mm=reinterpret_cast<MINMAXINFO*>(lparam);mm->ptMinTrackSize={905,640};return 0;}
         case WM_CLOSE:w->closing=true;if(!w->busy){if(w->owner)w->start([w]{w->owner->sign_out();w->owner.reset();w->recovery.reset();w->transport.reset();return L"Signed out";});else DestroyWindow(hwnd);}return 0;
-        case WM_DESTROY:KillTimer(hwnd,1);PostQuitMessage(0);return 0;
+        case WM_DESTROY:KillTimer(hwnd,1);PostQuitMessage(w->exit_code);return 0;
         }
     }catch(...){if(w&&w->get(Output))w->show(L"Invalid fixture input or unavailable control.");if(message==WM_CREATE)return -1;}
     return DefWindowProcW(hwnd,message,wparam,lparam);
@@ -313,7 +316,7 @@ LRESULT CALLBACK window_proc(HWND hwnd,UINT message,WPARAM wparam,LPARAM lparam)
 }
 int run_workspace(HINSTANCE instance){
     Workspace w;w.instance=instance;WNDCLASSW klass{};klass.lpfnWndProc=window_proc;klass.hInstance=instance;klass.hCursor=LoadCursorW(nullptr,IDC_ARROW);klass.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);klass.lpszClassName=L"LFCOwnerWorkspace";
-    if(!RegisterClassW(&klass))return 2;
+    if(!RegisterClassW(&klass)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 2;
     HWND hwnd=CreateWindowExW(0,klass.lpszClassName,L"LFC Thor Master Control Panel | Isolated test only",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,920,720,nullptr,nullptr,instance,&w);
     if(!hwnd)return 2;ShowWindow(hwnd,SW_SHOW);UpdateWindow(hwnd);
     MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){if(!IsDialogMessageW(hwnd,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}}

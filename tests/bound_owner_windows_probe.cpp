@@ -56,7 +56,31 @@ int main(int argc,char**argv){
     windows_bench_check_test::run();
     if(argc!=2&&argc!=3){return 2;}
     test_level0::run();
-    std::string root=argv[1],proof=read(root+"/proof.txt"),raw=read(root+"/profile.json");
+    std::string root=argv[1];
+    if(argc==3&&std::string(argv[2])=="registered"){
+        auto raw=read(root+"/profile.json"),ca=read(root+"/independent.txt"),pin=read(root+"/profile-pin.txt");
+        bool denied=false;try{(void)parse_registered_profile(raw,ca,std::string(64,'0'),hash);}catch(...){denied=true;}assert(denied);
+        auto profile=parse_registered_profile(raw,ca,pin,hash);
+        auto key=std::make_shared<TestKey>(read(root+"/test-private.der"),read(root+"/public.der"));
+        // Actual TLS loopback fixture only; production parser rejected loopback.
+        profile.origin=read(root+"/origin.txt");
+        auto wrong=profile;wrong.registered_sha=std::string(64,'0');
+        auto password=std::string("synthetic long owner password"),otp=read(root+"/otp.txt");
+        denied=false;try{BoundDeviceTransport transport(wrong,key,hash,spki_pin(profile.ca_der));(void)transport.registered_login(password,otp);}catch(...){denied=true;}
+        assert(denied&&password.empty()&&otp.empty());
+        BoundDeviceTransport transport(profile,key,hash,spki_pin(profile.ca_der));
+        assert(transport.registered_status_only()&&!transport.bound_level0());
+        password="synthetic long owner password";otp=read(root+"/otp.txt");
+        auto proof=transport.registered_login(password,otp);assert(password.empty()&&otp.empty());
+        OwnerClient client(transport,{profile.org,profile.event,profile.device},proof);
+        client.enroll();client.open();assert(client.status().as<Object>().at("state").as<std::string>()=="verified");
+        assert(!client.update_status().empty());
+        denied=false;try{client.targets();}catch(...){denied=true;}assert(denied);
+        client.sign_out();assert(!client.active());
+        denied=false;try{OwnerClient replay(transport,{profile.org,profile.event,profile.device},proof);replay.enroll();}catch(...){denied=true;}assert(denied);
+        wipe(proof);std::cout<<"Actual registered Windows portable TLS, pinned challenge, fresh MFA, status-only and logout passed.\n";return 0;
+    }
+    std::string proof=read(root+"/proof.txt"),raw=read(root+"/profile.json");
     auto profile=parse_bound_profile(raw,read(root+"/independent.txt"),hash,true);
     auto key=std::make_shared<TestKey>(read(root+"/test-private.der"),read(root+"/public.der"));
     auto wrong=profile;wrong.peer="fd12::99";
