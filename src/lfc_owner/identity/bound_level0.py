@@ -34,6 +34,7 @@ class BoundLevel0:
             raise ValueError("Promotion event scope mismatch")
         contract=json.loads(files("lfc_owner.identity").joinpath("owner-level0-v1.json").read_text())
         expected={"schema_version":1,"profile":"test","bound_only":True,"operations_enabled":False,
+                  "promotion_listing_fields":["candidate","compatible","installed","promote_eligible","rollback","rollback_eligible","target"],
                   "commands":{name:{"fields":sorted(fields),"scope":SCOPES[name]} for name,fields in COMMANDS.items()}}
         if contract!=expected:raise ValueError("Level 0 command contract mismatch")
         self.bound,self.devices,self.promotions=bound,devices,promotions
