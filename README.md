@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.30 (exact Foundation65 / Staff33 / Reg29, separate registered status-only MFA and stable public device profiles plus existing isolated test fixture capabilities). Master Android dev.18 independently pins Owner30 and adds persistent public trust + fresh device-bound MFA + read-only host status. Native Windows dev.20 independently pins Owner30 and adds the matching persistent public trust, fresh MFA and distinct read-only native status workspace. Historical cohorts remain immutable. No live privileged access or production connections.
+**Development status:** Owner service dev.31 (exact Foundation65 / Staff36 / Reg30, separate registered status-only MFA and stable public device profiles plus existing isolated test fixture capabilities). Master Android dev.18 independently pins Owner30 and adds persistent public trust + fresh device-bound MFA + read-only host status. Native Windows dev.20 independently pins Owner30 and adds the matching persistent public trust, fresh MFA and distinct read-only native status workspace. Historical cohorts remain immutable. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -247,3 +247,5 @@ Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual 
 **015.22 — Android registered owner status client:** [Evidence](docs/transactions/015.22-ANDROID_REGISTERED_STATUS_CLIENT.md). Android18 exact Owner30 public trust and fresh P-256/MFA login, dedicated read-only status, no persistent credential or management controls. Actual portable TLS and deterministic APK builds passed; physical acceptance pending.
 
 **015.23 — Windows registered owner status client:** [Evidence](docs/transactions/015.23-WINDOWS_REGISTERED_STATUS_CLIENT.md). Windows20 matches Owner30 with persistent public-only profile, fresh device-key MFA, read-only status and no native management controls; actual portable TLS and deterministic x64 native builds passed. Physical acceptance pending.
+
+**015.24 — exact Staff36/Reg30 owner summary:** [Evidence](docs/transactions/015.24-STAFF36_REG30_OWNER_SUMMARY.md). Owner31 minimized aggregate and registered status contracts verified; native clients and signed host remain independently pinned.
