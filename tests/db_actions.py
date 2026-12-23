@@ -57,7 +57,47 @@ def run(candidate):
             ledger.close();ledger=DatabaseActions(config,root,targets,clock=clock)
             assert execute(p)["state"]=="unknown"
             assert db.snapshot()["schema_version"]==2
+            def complete(kind,snapshot=None):
+                row=preview(kind,snapshot);approve(row);out=execute(row)
+                assert out["state"]=="completed" and execute(row)==out
+                return out["after"]
+            from lfc_owner.targets.db_lifecycle import ABSENT
+            denied(lambda:preview("create"))
+            p=preview("update");denied(lambda:execute(p))
+            owner.step_up_fresh=lambda *a:False
+            denied(lambda:approve(p));owner.step_up_fresh=lambda *a:True
+            wrong=SimpleNamespace(**vars(session));wrong.device=new_id()
+            denied(lambda:ledger.approve(owner,wrong,p["operation_id"],p["digest"]))
+            denied(lambda:ledger.preview(owner,session,new_id(),new_id(),"update",None))
+            assert complete("update")["source"]["schema_version"]==2
+            denied(lambda:preview("delete",snap))
+            current=complete("backup")["backup"]["snapshot_id"]
+            now[0]+=301;denied(lambda:preview("reset",current))
+            current=complete("backup")["backup"]["snapshot_id"]
+            p=preview("reset",current);approve(p)
+            complete("update")
+            assert execute(p)["state"]=="failed"
+            current=complete("backup")["backup"]["snapshot_id"]
+            assert complete("reset",current)["source"]==initial
+            # Same baseline content after reset must not make an old backup eligible.
+            denied(lambda:preview("delete",snap))
+            current=complete("backup")["backup"]["snapshot_id"]
+            assert complete("delete",current)["source"]==ABSENT
+            assert not db.store_root.exists()
+            assert db.snapshot()==ABSENT and db.report()["size_bytes"]==0 and db.status()=="stopped"
+            assert not db.store_root.exists()
+            denied(lambda:preview("backup"));denied(lambda:preview("update"))
+            assert complete("restore",current)["restored"]==initial
+            assert not db.store_root.exists()
+            assert complete("create")["source"]==initial
+            denied(lambda:preview("delete",current))
+            # Unexpected, even empty, fixture path never readopts or recreates source.
+            db.store_root.rename(db.root/"test-hold")
+            db.store_root.mkdir(mode=0o700)
+            denied(db.snapshot,(FileNotFoundError,));assert not (db.store_root/"reg.sqlite3").exists()
+            db.store_root.rmdir();(db.root/"test-hold").rename(db.store_root)
+            assert db.snapshot()==initial
         finally:ledger.close()
-    print("Actual encrypted fixture backup, bad tag/wrong key, restore, transactional migration rollback, drift/expiry/unknown audit passed.")
+    print("Actual synthetic fixture create/update/migrate/reset/delete, encrypted backup/isolated restore, absent no-recreation, stale/wrong target/approval/expiry/replay/unknown audit passed.")
 
 if __name__=="__main__":run(Path(sys.argv[1]).absolute())

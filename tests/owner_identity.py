@@ -174,6 +174,17 @@ def run(candidate):
                 after=db_run("restore",snap)
                 assert after["restored"]==dbinfo["source"] and after["source"]==migrated["source"]
                 assert call("windows","db-status",{"session":ws,"target_id":db})[1]["restore_count"]==2
+                updated=db_run("update")
+                assert updated["source"]["content_sha256"]!=migrated["source"]["content_sha256"]
+                assert db_preview("delete",snap)[0]==403
+                fresh=db_run("backup")["backup"]["snapshot_id"]
+                assert db_run("reset",fresh)["source"]==dbinfo["source"]
+                fresh=db_run("backup")["backup"]["snapshot_id"]
+                assert db_run("delete",fresh)["source"]["integrity"]=="absent"
+                absent=call("windows","db-status",{"session":ws,"target_id":db})[1]
+                assert absent["size_bytes"]==0 and absent["source"]["schema_version"]==0
+                assert db_preview("backup")[0]==403
+                assert db_run("create")["source"]==dbinfo["source"]
                 assert call("windows","execute",{"session":ws})[0]==404
                 assert call("windows","revoke",{"session":ws})==(200,{"state":"revoked"})
                 assert call("windows","session-status",{"session":ws})[0]==403
