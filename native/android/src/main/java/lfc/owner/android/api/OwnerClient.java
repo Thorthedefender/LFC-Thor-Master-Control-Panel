@@ -155,7 +155,8 @@ public final class OwnerClient {
         if("backup".equals(kind)||"create".equals(kind)||"update".equals(kind)){if(snapshot!=null)throw denied();}else if("restore".equals(kind)||"migrate".equals(kind)||"reset".equals(kind)||"delete".equals(kind))OwnerTransport.id(snapshot);else throw denied();
         return preview("db",op,target,fields("kind",kind,"snapshot_id",snapshot));
     }
-    public boolean boundLevel0(){return transport instanceof BoundOwnerTransport;}
+    public boolean registeredStatusOnly(){return transport instanceof BoundOwnerTransport&&((BoundOwnerTransport)transport).registeredStatusOnly();}
+    public boolean boundLevel0(){return transport instanceof BoundOwnerTransport&&!registeredStatusOnly();}
     private boolean level0Recovery(){return recoveryRequired&&recoveryReady&&recovery!=null;}
     public java.util.List<OwnerPresentation.Choice> level0List(String lane)throws IOException{
         if(!boundLevel0()||!lane.matches("device-admin|promotion"))throw denied();

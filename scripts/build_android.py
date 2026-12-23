@@ -69,8 +69,11 @@ def build(candidate,provider,out,mode,sdk=None,fixture=None,update_fixture=None)
     if ext["version"]!=pin["update_extension_version"] or ext["command"]!="update-status" or ext["scope"]!="owner.update.read" or ext["operations_enabled"]:raise ValueError("Invalid update contract")
     obj=json.loads(contract)
     if obj["version"]!=pin["contract_version"] or obj["client_audiences"]["android"]!=pin["audience"] or obj["profile"]!="test" or obj["owner_operations_enabled"]:raise ValueError("Invalid native owner contract")
+    for name,key in (("owner-registered-login-v1.json","registered_login_contract_sha256"),("owner-registered-profile-v1.json","registered_profile_contract_sha256")):
+        with ZipFile(provider) as z:raw=z.read("lfc_owner/identity/"+name)
+        if sha256(raw).hexdigest()!=pin[key] or raw!=(ROOT/"src/lfc_owner/identity"/name).read_bytes():raise ValueError("Wrong registered owner contract")
     out=out.absolute();out.mkdir(parents=True,exist_ok=True)
-    target=out/("lfc-owner-android-portable-0.1.0-dev.17.jar" if mode=="portable" else "lfc-owner-android-0.1.0-dev.17-unsigned.apk")
+    target=out/("lfc-owner-android-portable-0.1.0-dev.18.jar" if mode=="portable" else "lfc-owner-android-0.1.0-dev.18-unsigned.apk")
     if target.exists():raise ValueError("Use empty artifact destination")
     source=ROOT/"native/android/src";common=sorted((source/"main/java/lfc/owner/android/api").glob("*.java"))+sorted((source/"main/java/lfc/update").glob("*.java"))+[source/"main/java/lfc/bench/BenchProfile.java",proof_source]
     with tempfile.TemporaryDirectory(prefix="lfc-owner-android-") as temp:

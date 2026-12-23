@@ -14,10 +14,15 @@ import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.security.PrivateKey;
 import java.security.PublicKey;
+import java.security.Signature;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
 import java.util.Base64;
 import java.util.Map;
+import java.util.HashMap;
+import java.util.Arrays;
+import java.nio.charset.StandardCharsets;
+import java.util.function.LongSupplier;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
@@ -31,6 +36,7 @@ public final class BoundOwnerTransport implements OwnerPost {
     private final PublicKey publicKey;
     private final PrivateKey privateKey;
     private final java.util.function.BooleanSupplier valid;
+    private volatile boolean registeredStatusOnly;
 
     public BoundOwnerTransport(String origin,String org,String event,String device,String approvedPeer,
             String caBase64,String independentCaSha256,String approvedKeySha256,PublicKey publicKey,
@@ -61,6 +67,7 @@ public final class BoundOwnerTransport implements OwnerPost {
         tls=SSLContext.getInstance("TLSv1.3");tls.init(null,manager.getTrustManagers(),null);
     }
     public String org(){return org;}public String event(){return event;}public String device(){return device;}
+    public boolean registeredStatusOnly(){return registeredStatusOnly;}
     static boolean ula(String value)throws Exception{
         if(value==null||!value.matches("[a-f0-9:]{2,39}")||!value.contains(":"))return false;
         InetAddress address=InetAddress.getByName(value);
@@ -86,7 +93,7 @@ public final class BoundOwnerTransport implements OwnerPost {
         c.setConnectTimeout(3000);c.setReadTimeout(5000);c.setUseCaches(false);
         try{
             c.setRequestMethod("POST");c.setDoOutput(true);
-            c.setRequestProperty("Authorization","Bearer "+OwnerTransport.proof(proof));
+            if(proof!=null)c.setRequestProperty("Authorization","Bearer "+OwnerTransport.proof(proof));
             c.setRequestProperty("Content-Type","application/json");c.setRequestProperty("Accept","application/json");
             if(challenge!=null){c.setRequestProperty("X-LFC-Challenge-ID",challenge);c.setRequestProperty("X-LFC-Signature",signature);}
             c.setFixedLengthStreamingMode(raw.length);try(OutputStream out=c.getOutputStream()){out.write(raw);}
@@ -100,9 +107,54 @@ public final class BoundOwnerTransport implements OwnerPost {
         }catch(IllegalArgumentException invalid){throw new IOException("Invalid owner response.",invalid);}
         finally{c.disconnect();}
     }
+    /** Fresh proof through the distinct registered status-login route; never store a password or OTP. */
+    public static final class RegisteredAccess {
+        public final String token;
+        public final long expiresAt;
+        private RegisteredAccess(String token,long expiresAt){this.token=token;this.expiresAt=expiresAt;}
+    }
+    public RegisteredAccess registeredLogin(String independentProfileSha,char[] password,String otp,LongSupplier wall)throws IOException{
+        byte[] body=null,message=null,expected=null,signature=null;
+        try{
+            if(!hex(independentProfileSha)||password==null||password.length<15||password.length>256||
+               otp==null||!otp.matches("[0-9]{6}")||wall==null||!valid.getAsBoolean())
+                throw new IllegalArgumentException("Explicit registered owner password and MFA required.");
+            String base="/owner-login/v1/android/devices/"+device+"/";
+            Map<String,Object> challenge=request(base+"challenge",null,CanonicalRequest.encode(new HashMap<String,Object>()),null,null);
+            if(challenge.size()!=2||!(challenge.get("challenge_id") instanceof String)||!(challenge.get("message_b64") instanceof String))
+                throw new IOException("Invalid registered owner challenge.");
+            String id=(String)challenge.get("challenge_id");
+            if(!hex(id))throw new IOException("Invalid registered owner challenge.");
+            message=decode((String)challenge.get("message_b64"),2048);
+            Map<String,Object> fields=new HashMap<>();fields.put("challenge",id);fields.put("scope_sha256",independentProfileSha);
+            fields.put("device",device);fields.put("audience",AUDIENCE);fields.put("peer_ipv6",peer);fields.put("spki_sha256",fingerprint);
+            byte[] canonical=CanonicalRequest.encode(fields);
+            byte[] domain="LFC-REGISTERED-OWNER-LOGIN-V1\n".getBytes(StandardCharsets.US_ASCII);
+            expected=new byte[domain.length+canonical.length];System.arraycopy(domain,0,expected,0,domain.length);
+            System.arraycopy(canonical,0,expected,domain.length,canonical.length);
+            if(!MessageDigest.isEqual(expected,message)||!valid.getAsBoolean())throw new IOException("Registered owner challenge scope mismatch.");
+            Signature signer=Signature.getInstance("SHA256withECDSA");signer.initSign(privateKey);signer.update(message);signature=signer.sign();
+            Map<String,Object> complete=new HashMap<>();complete.put("challenge_id",id);complete.put("signature_b64",Base64.getEncoder().encodeToString(signature));
+            complete.put("password",new String(password));complete.put("otp",otp);
+            body=CanonicalRequest.encode(complete,4096);complete.clear();
+            Map<String,Object> response=request(base+"complete",null,body,null,null);
+            if(response.size()!=4||!"android".equals(response.get("client"))||!"owner".equals(response.get("realm"))||
+               !(response.get("access_token") instanceof String)||!((String)response.get("access_token")).matches("[A-Za-z0-9_-]{43}")||
+               !(response.get("expires_at") instanceof Long))throw new IOException("Invalid registered owner access reply.");
+            long expires=(Long)response.get("expires_at"),now=wall.getAsLong();
+            if(expires<=now||expires-now>300)throw new IOException("Registered owner access expired.");
+            registeredStatusOnly=true;
+            return new RegisteredAccess((String)response.get("access_token"),expires);
+        }catch(IOException ex){throw ex;}
+        catch(Exception ex){throw new IOException("Registered owner login denied.",ex);}
+        finally{if(password!=null)Arrays.fill(password,'\0');for(byte[] x:new byte[][]{body,message,expected,signature})if(x!=null)Arrays.fill(x,(byte)0);}
+    }
     @Override public Map<String,Object> post(String command,String proof,Map<String,Object> data)throws IOException{
+        if(registeredStatusOnly&&(command==null||!command.matches("enroll|session-open|session-status|session-close|update-status")))
+            throw new IOException("Registered owner status-only scope.");
         byte[] body=CanonicalRequest.encode(data),envelope=null;
         try{
+            OwnerTransport.proof(proof);
             String path="/owner/v1/android/orgs/"+org+"/events/"+event+"/devices/"+device+"/"+command;
             // Prevalidate the exact local route before any network request.
             OwnerDeviceProof.requestDigest(path,body,AUDIENCE,device);
