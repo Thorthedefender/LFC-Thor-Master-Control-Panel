@@ -7,6 +7,7 @@ from lfc_foundation.identity.owner_device import OwnerDevice,OwnerDeviceGate
 from lfc_foundation.values import decode_canonical
 from .provider import OwnerIdentityProvider,ROUTE
 from .sessions import CLIENTS
+from .bound_level0 import BoundLevel0, ROUTE as LEVEL0_ROUTE, COMMANDS as LEVEL0_COMMANDS
 
 
 class BoundOwnerProvider:
@@ -32,11 +33,17 @@ class BoundOwnerProvider:
                     for client,rows in by.items()}
         self.proof=OwnerRequestProof(self.gates)
         self._peers={row.device_id:row.ipv6 for row in inventory}
-        self._peer_lock=RLock()
+        self._peer_lock=RLock();self.level0=None
+
+    def configure_level0(self,*,devices=None,promotions=None):
+        """Trusted local synthetic injection; never a network command."""
+        with self._peer_lock:
+            if self.level0 is not None:raise ValueError("Level 0 adapters already configured")
+            self.level0=BoundLevel0(self,devices,promotions)
 
     def _scope(self,path,raw):
         request=OwnerRequest(path,raw)
-        route=ROUTE.fullmatch(path)
+        route=ROUTE.fullmatch(path) or LEVEL0_ROUTE.fullmatch(path)
         if not route:
             raise IdentityError("OWNER_REQUEST_DENIED","Owner route denied.")
         client,org,event,device,command=route.groups()
@@ -56,6 +63,9 @@ class BoundOwnerProvider:
         try:
             _,client,device,command=self._scope(path,raw)
             exact=self.proof.authorize(peer,token,path,raw,challenge_id,signature)
+            if command in LEVEL0_COMMANDS:
+                if self.level0 is None:return 503,{"code":"UNAVAILABLE"}
+                return self.level0.invoke(exact,token)
             status,result=self.provider.invoke(exact.request.path,token,decode_canonical(exact.request.body))
             if command=="revoke" and status==200 and result=={"state":"revoked"}:
                 self.gates[client].revoke(device)
@@ -65,6 +75,8 @@ class BoundOwnerProvider:
             return status,result
         except (IdentityError,ValueError):
             return 403,{"code":"DEVICE_PROOF_DENIED"}
+        except Exception:
+            return 503,{"code":"UNAVAILABLE"}
 
     @property
     def registered_peers(self):

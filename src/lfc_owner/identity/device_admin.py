@@ -56,6 +56,13 @@ class DeviceAdministration(OperationLedger):
         with self.bound._peer_lock,self.lock,self.sessions.lock:
             body,digest=self._request(client,device,command,raw)
             proof=self.bound.gates[client].verify(challenge_id,peer,token,digest,signature)
+            return self._dispatch_verified(proof,token,client,device,command,body)
+
+    def _dispatch_verified(self,proof,token,client,device,command,body):
+        """Shared local dispatch after exact signed proof, never an unbound API route."""
+        with self.bound._peer_lock,self.lock,self.sessions.lock:
+            if command not in COMMANDS or type(body) is not dict or set(body)!=COMMANDS[command]:
+                raise OwnerDenied("Exact device administration fields required")
             p,row,_=self.sessions._session(client,token,self.sessions.org,self.sessions.event,device,body["session"],"owner.device.admin")
             if p.actor_id!=proof.actor_id or not p.step_up_fresh(int(self.clock()),60):
                 raise OwnerDenied("Fresh registered owner required")
@@ -65,6 +72,7 @@ class DeviceAdministration(OperationLedger):
             if command=="preview":return self.preview(p,row,body["operation_id"],body["target_id"],body["action"])
             if command=="approve":return self.approve(p,row,body["operation_id"],body["digest"])
             return self.execute(p,row,body["operation_id"],body["digest"])
+
 
     @staticmethod
     def _record(row):
@@ -87,6 +95,13 @@ class DeviceAdministration(OperationLedger):
         if action=="remove" and sum(d.audience==device.audience for d in self.bound.inventory.values())<=1:
             raise OwnerDenied("Keep one registered device per audience")
         return {"action":action,"device":self._record(device),"generation":self.generation}
+
+    def _view(self,row):
+        value=super()._view(row)
+        value["plan"]=json.loads(value.pop("action"))
+        value["before"]=json.loads(value["before"])
+        if value["after"] is not None:value["after"]=json.loads(value["after"])
+        return value
 
     def preview(self,p,row,op,target,action):
         parse_id(op)
