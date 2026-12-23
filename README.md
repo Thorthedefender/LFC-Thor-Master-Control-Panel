@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.20 (Foundation57/current Staff25/Reg22, local Level 0 registered-device administration and independent promotion simulation, existing disposable database lifecycle). Native Windows dev.16 and Master Android dev.14 remain exact-pinned to owner dev.19 until the new shared bound-command extension and matching UI are validated. Historical R14 clients remain separate. No live privileged access or production connections.
+**Development status:** Owner service dev.21 (Foundation58/current Staff26/Reg23, bound Level 0 registered-device administration and independent promotion simulation, existing disposable database lifecycle). Native Windows dev.16 and Master Android dev.14 remain exact-pinned to owner dev.19 until the new shared bound-command extension and matching UI are validated. Historical R14 clients remain separate. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.

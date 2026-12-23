@@ -1,0 +1,70 @@
+{
+  "bound_only": true,
+  "commands": {
+    "device-admin-approve": {
+      "fields": [
+        "digest",
+        "operation_id",
+        "session"
+      ],
+      "scope": "owner.device.admin"
+    },
+    "device-admin-execute": {
+      "fields": [
+        "digest",
+        "operation_id",
+        "session"
+      ],
+      "scope": "owner.device.admin"
+    },
+    "device-admin-list": {
+      "fields": [
+        "session"
+      ],
+      "scope": "owner.device.admin"
+    },
+    "device-admin-preview": {
+      "fields": [
+        "action",
+        "operation_id",
+        "session",
+        "target_id"
+      ],
+      "scope": "owner.device.admin"
+    },
+    "promotion-approve": {
+      "fields": [
+        "digest",
+        "operation_id",
+        "session"
+      ],
+      "scope": "owner.app.approve"
+    },
+    "promotion-execute": {
+      "fields": [
+        "digest",
+        "operation_id",
+        "session"
+      ],
+      "scope": "owner.app.execute"
+    },
+    "promotion-list": {
+      "fields": [
+        "session"
+      ],
+      "scope": "owner.app.status"
+    },
+    "promotion-preview": {
+      "fields": [
+        "direction",
+        "operation_id",
+        "session",
+        "target"
+      ],
+      "scope": "owner.app.preview"
+    }
+  },
+  "operations_enabled": false,
+  "profile": "test",
+  "schema_version": 1
+}
