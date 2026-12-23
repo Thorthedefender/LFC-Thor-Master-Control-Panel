@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.25 (Foundation61/current Staff31/Reg26, exact registered-device Level 0 bench-check review/queue, device administration, independent promotion simulation, and disposable database lifecycle). Native Windows dev.19 and Master Android dev.17 consume reviewed Owner25 and Foundation61 runtime pins while retaining exact Foundation60 registered-device proof source; legacy scopes unchanged. Historical R14 clients remain separate. No live privileged access or production connections.
+**Development status:** Owner service dev.26 (Foundation62/current Staff32/Reg27, exact registered-device Level 0 bench-check review/queue, device administration, independent promotion simulation, and disposable database lifecycle). Native Windows dev.19 and Master Android dev.17 consume reviewed Owner25 and Foundation61 runtime pins while retaining exact Foundation60 registered-device proof source; legacy scopes unchanged. Historical R14 clients remain separate. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -229,3 +229,5 @@ Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual 
 
 
 **015.14 — matched Owner25 native pins:** [Evidence](docs/transactions/015.14-EXACT_OWNER25_NATIVE_PINS.md). Windows19 and Android17 use exact reviewed service25 and Foundation61 runtime without new native commands or changes to the independently pinned Foundation60 proof and historical transport/update sources.
+
+**015.15 — current common F62 summary runtime:** independently reviewed Staff32/Reg27 minimized summary contracts. No new owner authority and no Staff role changes in Master. Earlier exact native offer bytes remain independent. No Actions or deployment.
