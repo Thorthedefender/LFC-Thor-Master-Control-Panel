@@ -1,5 +1,6 @@
 """Actual signed local releases and isolated native owner proof; no real deployment."""
 from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 from tempfile import TemporaryDirectory
 from time import time
 import subprocess
@@ -78,6 +79,23 @@ def run(candidate,baseline_release,baseline_key,new_release,new_key):
                 assert restored["main-server"]["installed"]==initial["main-server"]["installed"]
                 assert all(restored[k]["installed"]==current[k]["installed"] for k in ("website","staff-windows","ordinary-android"))
             finally:ledger.close()
+            # Separate adapter instances sharing SQLite must not both complete
+            # operations approved against one exact installed vector.
+            a=PromotionActions(config,root/"concurrent",org,event,old,new)
+            b=PromotionActions(config,root/"concurrent",org,event,old,new)
+            try:
+                def approved(adapter,target):
+                    row=adapter.preview(*owner("windows","owner.app.preview"),new_id(),target,"promote")
+                    adapter.approve(*owner("windows","owner.app.approve"),row["operation_id"],row["digest"])
+                    return row
+                def finish(adapter,row):
+                    return adapter.execute(*owner("windows","owner.app.execute"),row["operation_id"],row["digest"])
+                assert finish(a,approved(a,"main-server"))["state"]=="completed"
+                x,y=approved(a,"website"),approved(b,"staff-windows")
+                with ThreadPoolExecutor(max_workers=2) as pool:
+                    rx=pool.submit(finish,a,x);ry=pool.submit(finish,b,y)
+                    assert sorted([rx.result()["state"],ry.result()["state"]])==["completed","failed"]
+            finally:b.close();a.close()
     print("Actual signed local releases: four independent owner-approved simulated promotions, prerequisite denial, cross-client approval denial, state drift, retained-on-failure, exact replay and selected rollback passed.")
 
 if __name__=="__main__":run(*(Path(p).resolve() for p in sys.argv[1:6]))

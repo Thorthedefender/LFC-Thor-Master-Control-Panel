@@ -114,29 +114,46 @@ class PromotionActions(OperationLedger):
             except BaseException:self.db.execute("ROLLBACK");raise
             return self._view(self._get(op))
 
+    def _finish_in_transaction(self,op,state,after=None):
+        self.db.execute("UPDATE operations SET state=?,after_state=?,updated=? WHERE id=?",
+            (state,canonical(after) if after is not None else None,int(self.clock()),op))
+        self._event(op,state)
+
     def approve(self,p,session,op,digest):
         self._principal(p,session)
-        return super().approve(p,session,op,digest)
+        with self.lock:
+            self.db.execute("BEGIN IMMEDIATE")
+            try:
+                row=self._bound(p,session,op,digest)
+                if row[11]!="approved":
+                    if row[11]!="previewed" or int(self.clock())>=row[9] or not p.step_up_fresh(int(self.clock()),60):
+                        raise OwnerDenied("Fresh exact owner approval required")
+                    self._finish_in_transaction(op,"approved")
+                result=self._view(self._get(op));self.db.execute("COMMIT")
+                return result
+            except BaseException:self.db.execute("ROLLBACK");raise
 
     def execute(self,p,session,op,digest):
         self._principal(p,session)
         with self.lock:
-            row=self._bound(p,session,op,digest)
-            if row[11] in ("completed","failed","unknown"):return self._view(row)
-            if row[11]!="approved" or int(self.clock())>=row[9] or not p.step_up_fresh(int(self.clock()),60):
-                raise OwnerDenied("Exact fresh approval required")
-            target=row[6];plan=json.loads(row[7]);vector=self._vector()
-            if canonical(vector)!=row[10] or self._plan(vector,target,plan["direction"])!=plan:
-                self._transition(op,"failed",canonical({"reason":"state-changed","simulation_only":True}));return self._view(self._get(op))
-            if target in self.failed:
-                self._transition(op,"failed",canonical({"reason":"synthetic-health-failed","previous_retained":True,"simulation_only":True}))
-                return self._view(self._get(op))
-            # Only the selected target's synthetic row changes; atomic with audit.
+            # SQLite's write lock spans the exact approval/state/dependency checks
+            # through selected target mutation, even across adapter instances.
             self.db.execute("BEGIN IMMEDIATE")
             try:
-                self.db.execute("UPDATE target_state SET projection=? WHERE target=?",(canonical(plan["selected"]),target))
-                after={"target":target,"installed":plan["selected"],"simulation_only":True,"production_install_allowed":False}
-                self.db.execute("UPDATE operations SET state='completed',after_state=?,updated=? WHERE id=?",(canonical(after),int(self.clock()),op))
-                self._event(op,"completed");self.db.execute("COMMIT")
+                row=self._bound(p,session,op,digest)
+                if row[11] in ("completed","failed","unknown"):
+                    result=self._view(row);self.db.execute("COMMIT");return result
+                if row[11]!="approved" or int(self.clock())>=row[9] or not p.step_up_fresh(int(self.clock()),60):
+                    raise OwnerDenied("Exact fresh approval required")
+                target=row[6];plan=json.loads(row[7]);vector=self._vector()
+                if canonical(vector)!=row[10] or self._plan(vector,target,plan["direction"])!=plan:
+                    self._finish_in_transaction(op,"failed",{"reason":"state-changed","simulation_only":True})
+                elif target in self.failed:
+                    self._finish_in_transaction(op,"failed",{"reason":"synthetic-health-failed","previous_retained":True,"simulation_only":True})
+                else:
+                    self.db.execute("UPDATE target_state SET projection=? WHERE target=?",(canonical(plan["selected"]),target))
+                    after={"target":target,"installed":plan["selected"],"simulation_only":True,"production_install_allowed":False}
+                    self._finish_in_transaction(op,"completed",after)
+                result=self._view(self._get(op));self.db.execute("COMMIT")
+                return result
             except BaseException:self.db.execute("ROLLBACK");raise
-            return self._view(self._get(op))
