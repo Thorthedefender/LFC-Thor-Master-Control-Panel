@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.24 (Foundation60/current Staff29/Reg25, exact registered-device Level 0 bench-check review/queue, device administration, independent promotion simulation, and disposable database lifecycle). Native Windows dev.19 and Master Android dev.17 consume exact reviewed Owner24 and Foundation60 registered-device proof; legacy scopes unchanged. Historical R14 clients remain separate. No live privileged access or production connections.
+**Development status:** Owner service dev.25 (Foundation61/current Staff31/Reg26, exact registered-device Level 0 bench-check review/queue, device administration, independent promotion simulation, and disposable database lifecycle). Native Windows dev.19 and Master Android dev.17 remain independently pinned to reviewed Owner24 and Foundation60 registered-device proof pending matched Owner25 client validation; legacy scopes unchanged. Historical R14 clients remain separate. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -14,11 +14,11 @@ Owner-only management of LFC server, application and database systems. Thor conf
 
 Follow Rules 1/1.1 and modular source, synthetic fixtures, exact upstream pins, local tests, reviewed changes and rollback evidence. Thor retains final product authority.
 
-## Current local Round 2 native build (Owner24 / Windows19 / Android17)
+## Prior exact local Round 2 native build (Owner24 / Windows19 / Android17)
 
 Use the independently signed Foundation dev.60 candidate from exact source
 `3778ff94afa92e5833d7b89a97939f2959c2dfd1` and reviewed Owner24 source
-`86b5ec186dc068ec1b80c7ba355b7f891085307d`. The native build scripts validate
+`86b5ec186dc068ec1b80c7ba355b7f891085307d`. Use a checkout of the matching reviewed native source and configuration for this prior build (not the current Owner25 service source). The native build scripts validate
 the exact owner package and bound contract pins in config before compiling.
 
 ```sh
@@ -223,3 +223,6 @@ Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual 
 **015.11 — bound-only early bench check:** [Evidence](docs/transactions/015.11-BOUND_BENCH_CHECK.md). Fresh owner queue proof, scoped exact manifest review, dedicated host-loopback TLS, durable audit and same-ID receipt reconciliation. No CI dispatch or release activation. Native integration follows.
 
 **015.12 — native bound bench check clients:** [Evidence](docs/transactions/015.12-NATIVE_BENCH_CHECK.md). Windows19 and Android17 exact test-only controls and encrypted same-ID recovery, with no unbound or production route.
+
+
+**015.13 — exact Owner25 common runtime:** [Evidence](docs/transactions/015.13-FOUNDATION61_COMMON_RUNTIME.md). Exact Foundation61/Staff31/Reg26 service and summary repin; bound-only wake, typed Level 0, owner authorization and disposable database lifecycle unchanged. Native provider repins and physical acceptance remain separate.
