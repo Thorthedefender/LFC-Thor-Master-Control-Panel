@@ -33,11 +33,15 @@ public final class RegisteredOwnerAndroidProbe {
         for(char c:password)if(c!='\0')throw new AssertionError("Password array retained.");
         if(access.expiresAt!=now+300)throw new AssertionError("Unexpected registered proof expiry.");
         OwnerClient client=new OwnerClient(transport,access.token,()->now);
-        if(!client.registeredStatusOnly()||client.boundLevel0())throw new AssertionError("Registered UI authority expanded.");
+        if(!client.registeredMode()||client.boundLevel0())throw new AssertionError("Registered UI authority expanded.");
         client.enroll();client.open();
         if(!"verified".equals(client.status().get("state")))throw new AssertionError("Registered owner status unavailable.");
         client.updateStatus();
         try{client.targets();throw new AssertionError("Status-only owner access expanded.");}catch(java.io.IOException expected){}
+        client.attachRecovery(new OwnerOperationJournal(root.resolve("default-status-only.lfc"),
+            new javax.crypto.spec.SecretKeySpec(new byte[32],"AES"),p.org,p.event,p.device,p.profileSha256));
+        try{client.benchCheckReview(java.util.UUID.randomUUID().toString());throw new AssertionError("Default status-only server granted check");}
+        catch(java.io.IOException expected){}
         if(!client.close(false))throw new IllegalStateException("Registered logout denied.");
         try{client.enroll();throw new AssertionError("Closed proof accepted.");}catch(java.io.IOException expected){}
         System.out.println("Java registered owner public pin, exact login challenge, synthetic MFA, bound status and logout passed.");

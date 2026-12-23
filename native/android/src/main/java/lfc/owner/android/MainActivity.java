@@ -71,7 +71,7 @@ public final class MainActivity extends Activity {
                 button("Forget saved public profile").setOnClickListener(v->{try{RegisteredOwnerStore.forget(this);recreateProfile();}catch(Exception unavailable){android.widget.Toast.makeText(this,"Public profile not cleared.",android.widget.Toast.LENGTH_LONG).show();}});
             }return;
         }
-        button("Import stable registered owner status profile").setOnClickListener(v->{if(!connected&&!busy)RegisteredOwnerSetup.open(this,this::recreateProfile);});
+        button("Import stable registered owner TEST profile").setOnClickListener(v->{if(!connected&&!busy)RegisteredOwnerSetup.open(this,this::recreateProfile);});
         text("Server management  •  Applications  •  Databases",18);
         button("Prepare registered owner device").setOnClickListener(v->{if(!connected&&!busy)BoundOwnerSetup.enrollment(this);});
         button("Connect registered IPv6 device").setOnClickListener(v->{if(!connected&&!busy)BoundOwnerSetup.connect(this,()->recreate());});
