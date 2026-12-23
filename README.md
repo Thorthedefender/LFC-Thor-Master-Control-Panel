@@ -241,3 +241,5 @@ Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual 
 **015.19 — exact Owner28 native provider metadata:** [Evidence](docs/transactions/015.19-EXACT_OWNER28_NATIVE_PINS.md). Windows19 and Android17 align to the reviewed new owner summary runtime; separate Master authority, exact native contract and existing device gates remain.
 
 **015.20 — persistent registered owner TEST status login:** [Evidence and local setup](docs/transactions/015.20-REGISTERED_OWNER_STATUS_LOGIN.md). Stable independently pinned local owner profile, device-key/ULA challenge, synthetic password/TOTP and restart-safe replay/lockout; dedicated read-only status listener and short exact-device proof, not permanent bearer. Native sign-in and actual host wiring/physical acceptance follow separately.
+
+**015.21 — registered owner stable public device profiles:** [Evidence](docs/transactions/015.21-REGISTERED_PUBLIC_DEVICE_PROFILE.md). Exact independent local trust pins and per-device public records without access token, password/MFA secret or TLS private key; existing registration preserved. Native import/login and actual device acceptance pending.

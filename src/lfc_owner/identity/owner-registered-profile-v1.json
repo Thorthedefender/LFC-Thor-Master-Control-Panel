@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "profile": "registered-owner-test-device",
+  "public_fields": [
+    "schema_version", "profile", "client", "origin", "org", "event",
+    "device", "approved_ipv6", "ca_b64", "ca_sha256", "spki_sha256",
+    "registered_profile_sha256"
+  ],
+  "clients": ["windows", "android"],
+  "private_key_exported": false,
+  "bearer_exported": false,
+  "independent_pins_required": ["ca_sha256", "registered_profile_sha256"],
+  "changed_identity_requires_local_review": true,
+  "production_authorized": false
+}

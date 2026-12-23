@@ -160,6 +160,26 @@ class Login:
     expires_at:int
 
 
+def read_registered_profile(root,expected_profile_sha):
+    root=private_root(root)
+    raw=read_private(root/"profile.json",16384)
+    need(type(expected_profile_sha) is str and sha256(raw).hexdigest()==expected_profile_sha)
+    value=decode_canonical(raw)
+    need(type(value) is dict and set(value)=={"schema_version","profile","actor","subject","org","event","devices"}
+         and type(value["schema_version"]) is int and value["schema_version"]==1 and value["profile"]=="test"
+         and type(value["devices"]) is list)
+    records=[]
+    for entry in value["devices"]:
+        need(type(entry) is dict and set(entry)=={"client","device","ipv6","spki_b64"}
+             and type(entry["client"]) is str and entry["client"] in CLIENTS and type(entry["spki_b64"]) is str
+             and len(entry["spki_b64"])<=344)
+        der=b64decode(entry["spki_b64"],validate=True)
+        need(b64encode(der).decode("ascii")==entry["spki_b64"])
+        records.append(OwnerDevice(entry["device"],value["actor"],CLIENTS[entry["client"]],entry["ipv6"],der))
+    need(profile_bytes(value["actor"],value["subject"],value["org"],value["event"],records)==raw)
+    return root,value,tuple(records)
+
+
 class RegisteredOwnerLogin:
     """Local TEST owner login core; transport must supply observed socket peer."""
 
@@ -191,21 +211,7 @@ class RegisteredOwnerLogin:
 
     @classmethod
     def reopen(cls,config,root,expected_profile_sha,*,clock=time,tick=monotonic):
-        root=private_root(root)
-        raw=read_private(root/"profile.json",16384)
-        need(type(expected_profile_sha) is str and sha256(raw).hexdigest()==expected_profile_sha)
-        value=decode_canonical(raw)
-        need(type(value) is dict and set(value)=={"schema_version","profile","actor","subject","org","event","devices"}
-             and type(value["schema_version"]) is int and value["schema_version"]==1 and value["profile"]=="test"
-             and type(value["devices"]) is list)
-        records=[]
-        for entry in value["devices"]:
-            need(type(entry) is dict and set(entry)=={"client","device","ipv6","spki_b64"}
-                 and type(entry["client"]) is str and entry["client"] in CLIENTS and type(entry["spki_b64"]) is str
-                 and len(entry["spki_b64"])<=344)
-            der=b64decode(entry["spki_b64"],validate=True)
-            need(b64encode(der).decode("ascii")==entry["spki_b64"])
-            records.append(OwnerDevice(entry["device"],value["actor"],CLIENTS[entry["client"]],entry["ipv6"],der))
+        root,value,records=read_registered_profile(root,expected_profile_sha)
         return cls(config,root,value["actor"],value["subject"],value["org"],value["event"],records,expected_profile_sha,clock=clock,tick=tick)
 
     def resolve(self,issuer,subject):
