@@ -20,11 +20,11 @@ class Vault final:public OperationJournal {
     Scope scope_;std::string trust_;std::wstring key_,lock_;
     DATA_BLOB entropy(){return {static_cast<DWORD>(key_.size()*sizeof(wchar_t)),reinterpret_cast<BYTE*>(key_.data())};}
 public:
-    Vault(Scope scope,std::string trust):scope_(std::move(scope)),trust_(std::move(trust)){
+    Vault(Scope scope,std::string trust,bool registered=false):scope_(std::move(scope)),trust_(std::move(trust)){
         if(!uuid(scope_.org)||!uuid(scope_.event)||!uuid(scope_.device)||trust_.empty())fail();
-        auto key="LFC/Owner/OperationJournal/v1/"+scope_.org+"/"+scope_.event+"/"+scope_.device;
+        auto key=std::string(registered?"LFC/Owner/RegisteredCheckJournal/v1/":"LFC/Owner/OperationJournal/v1/")+scope_.org+"/"+scope_.event+"/"+scope_.device;
         key_.assign(key.begin(),key.end());
-        auto lock="Local\\LFC-Owner-OperationJournal-"+scope_.org+"-"+scope_.event+"-"+scope_.device;
+        auto lock=std::string(registered?"Local\\LFC-Owner-RegisteredCheckJournal-":"Local\\LFC-Owner-OperationJournal-")+scope_.org+"-"+scope_.event+"-"+scope_.device;
         lock_.assign(lock.begin(),lock.end());
     }
     std::optional<Pending> read()override{
@@ -53,4 +53,8 @@ public:
 };
 }
 std::unique_ptr<OperationJournal> owner_operation_vault(Scope scope,std::string trust){return std::make_unique<Vault>(std::move(scope),std::move(trust));}
+std::unique_ptr<OperationJournal> registered_check_vault(Scope scope,std::string trust){
+    if(!hash256(trust))fail();
+    return std::make_unique<Vault>(std::move(scope),std::move(trust),true);
+}
 }

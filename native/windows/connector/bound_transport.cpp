@@ -166,6 +166,11 @@ std::string BoundDeviceTransport::registered_login(std::string& password,std::st
     registered_deadline_=std::chrono::steady_clock::now()+std::chrono::seconds(expires-now);
     return token;
 }
+bool BoundDeviceTransport::registered_fresh_check()const noexcept{
+    const auto now=std::time(nullptr);
+    return p_.registered()&&!registered_token_hash_.empty()&&now>0&&registered_expiry_-now>=240
+        &&registered_expiry_-now<=300&&registered_deadline_-std::chrono::steady_clock::now()>=std::chrono::seconds(240);
+}
 std::string BoundDeviceTransport::post(std::string_view path,std::string_view body,std::string_view proof){
     constexpr std::string_view audience="lfc-owner-windows-api";
     auto scope="/owner/v1/windows/orgs/"+p_.org+"/events/"+p_.event+"/devices/"+p_.device+"/";
@@ -174,7 +179,9 @@ std::string BoundDeviceTransport::post(std::string_view path,std::string_view bo
         auto cmd=path.substr(scope.size());
         if(registered_token_hash_.empty()||!proof_ok(proof)||hash_(proof)!=registered_token_hash_||
            std::time(nullptr)>=registered_expiry_||std::chrono::steady_clock::now()>=registered_deadline_||
-           (cmd!="enroll"&&cmd!="session-open"&&cmd!="session-status"&&cmd!="session-close"&&cmd!="update-status"))deny();
+           (cmd!="enroll"&&cmd!="session-open"&&cmd!="session-status"&&cmd!="session-close"&&cmd!="update-status"
+              &&cmd!="bench-check-review"&&cmd!="bench-check-queue")
+           ||(cmd=="bench-check-queue"&&!registered_fresh_check()))deny();
     }
     (void)lfc::owner_device::request_digest(path,body,audience,p_.device,hash_);
     auto envelope=encode_json(Json{Object{{"body_b64",Json{encode64(body)}},{"path",Json{std::string(path)}}}});

@@ -57,7 +57,7 @@ int main(int argc,char**argv){
     if(argc!=2&&argc!=3){return 2;}
     test_level0::run();
     std::string root=argv[1];
-    if(argc==3&&std::string(argv[2])=="registered"){
+    if(argc==3&&(std::string(argv[2])=="registered"||std::string(argv[2])=="registered-wake")){
         auto raw=read(root+"/profile.json"),ca=read(root+"/independent.txt"),pin=read(root+"/profile-pin.txt");
         bool denied=false;try{(void)parse_registered_profile(raw,ca,std::string(64,'0'),hash);}catch(...){denied=true;}assert(denied);
         auto profile=parse_registered_profile(raw,ca,pin,hash);
@@ -69,16 +69,32 @@ int main(int argc,char**argv){
         denied=false;try{BoundDeviceTransport transport(wrong,key,hash,spki_pin(profile.ca_der));(void)transport.registered_login(password,otp);}catch(...){denied=true;}
         assert(denied&&password.empty()&&otp.empty());
         BoundDeviceTransport transport(profile,key,hash,spki_pin(profile.ca_der));
-        assert(transport.registered_status_only()&&!transport.bound_level0());
+        assert(transport.registered_mode()&&!transport.bound_level0()&&transport.bound_bench_check()&&!transport.registered_fresh_check());
         password="synthetic long owner password";otp=read(root+"/otp.txt");
         auto proof=transport.registered_login(password,otp);assert(password.empty()&&otp.empty());
         OwnerClient client(transport,{profile.org,profile.event,profile.device},proof);
         client.enroll();client.open();assert(client.status().as<Object>().at("state").as<std::string>()=="verified");
         assert(!client.update_status().empty());
         denied=false;try{client.targets();}catch(...){denied=true;}assert(denied);
+        const std::string request="44444444-4444-4444-8444-444444444444";
+        denied=false;try{client.bench_check_review(request);}catch(...){denied=true;}assert(denied);
+        Journal journal({profile.org,profile.event,profile.device});client.attach_recovery(&journal);
+        if(std::string(argv[2])=="registered-wake"){
+            assert(client.fresh_registered_check());
+            auto reviewed=client.bench_check_review(request);
+            assert(reviewed.as<Object>().at("state").as<std::string>()=="previewed"&&!journal.read()&&!client.can_approve());
+            auto result=client.bench_check_queue();
+            assert(result.as<Object>().at("state").as<std::string>()=="completed");
+            assert(result.as<Object>().at("receipt").as<Object>().at("status").as<std::string>()=="queued");
+            assert(!result.as<Object>().at("activation_authorized").as<bool>()&&!result.as<Object>().at("actions_dispatch_authorized").as<bool>());
+            assert(journal.read()->operation==request&&journal.read()->state=="completed");
+            assert(encode_json(client.bench_check_queue())==encode_json(result));
+        }else{
+            denied=false;try{client.bench_check_review(request);}catch(...){denied=true;}assert(denied&&!journal.read());
+        }
         client.sign_out();assert(!client.active());
         denied=false;try{OwnerClient replay(transport,{profile.org,profile.event,profile.device},proof);replay.enroll();}catch(...){denied=true;}assert(denied);
-        wipe(proof);std::cout<<"Actual registered Windows portable TLS, pinned challenge, fresh MFA, status-only and logout passed.\n";return 0;
+        wipe(proof);std::cout<<"Actual registered Windows portable TLS, pinned challenge, fresh MFA, restricted status/optional check and logout passed.\n";return 0;
     }
     std::string proof=read(root+"/proof.txt"),raw=read(root+"/profile.json");
     auto profile=parse_bound_profile(raw,read(root+"/independent.txt"),hash,true);

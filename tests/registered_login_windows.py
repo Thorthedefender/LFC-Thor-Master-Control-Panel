@@ -2,6 +2,7 @@
 from base64 import b64encode
 from hashlib import sha256
 from pathlib import Path
+from contextlib import ExitStack
 from tempfile import TemporaryDirectory
 from threading import Thread
 from subprocess import run
@@ -10,13 +11,13 @@ import json,os,sys,time
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"src"))
 
-def main(candidate,artifact):
+def main(candidate,artifact,with_wake=False):
     sys.path.insert(0,str(artifact))
     from lfc_owner.bootstrap import verified_foundation
     import lfc_owner
     assert str(lfc_owner.__file__).startswith(str(artifact)+"/")
     from bound_owner_connector import certificate
-    with verified_foundation(candidate),TemporaryDirectory(prefix="lfc-registered-windows-") as td:
+    with verified_foundation(candidate),TemporaryDirectory(prefix="lfc-registered-windows-") as td,ExitStack() as cleanup:
         from cryptography import x509
         from cryptography.hazmat.primitives import serialization
         from cryptography.hazmat.primitives.asymmetric import ec
@@ -26,7 +27,7 @@ def main(candidate,artifact):
         from lfc_foundation.ecosystem.transport import FixedTlsSource
         from lfc_foundation.identity.owner_device import OwnerDevice
         from lfc_foundation.security import SecretValue,TlsClientPolicy,TlsServerPolicy
-        from lfc_foundation.values import new_id
+        from lfc_foundation.values import new_id,encode_canonical
         from lfc_owner.identity.registered_login import RegisteredOwnerLogin,initialize,_otp
         from lfc_owner.identity.sessions import CLIENTS
         from lfc_owner.identity.provider import OwnerIdentityProvider
@@ -46,7 +47,8 @@ def main(candidate,artifact):
         seed=SecretValue(bytes(range(32)))
         pin=initialize(root/"identity",actor,subject,org,event,devices,SecretValue(b"synthetic long owner password"),seed,confirm_test_only=True)
         login=RegisteredOwnerLogin.reopen(cfg,root/"identity",pin)
-        cert,key=certificate(root,"internal","127.0.0.1")
+        status_root=root/"status";status_root.mkdir(mode=0o700)
+        cert,key=certificate(status_root,"internal","127.0.0.1")
         cert6,key6=certificate(root,"v6","::1")
         host=HostUpdater(cfg,root/"host",FixedTlsSource("https://127.0.0.1:1","bench-fixture-test",TlsClientPolicy()),
                          bytes(range(32)),"bench-fixture-test","linux-x86_64-cpython312",TestHostRuntime())
@@ -55,6 +57,35 @@ def main(candidate,artifact):
         st=Thread(target=status.serve_forever,daemon=True);st.start()
         updates=UpdateStatusGateway(org,event,f"https://127.0.0.1:{status.server_port}",TlsClientPolicy(ca_file=cert),lambda:proof)
         bound=BoundOwnerProvider(cfg,OwnerIdentityProvider(login.sessions,updates=updates),devices)
+        if with_wake:
+            from lfc_foundation.ecosystem.wake_server import TestWakeControl,TestWakeServer
+            from lfc_owner.identity.registered_wake import open_wake
+            wake_root=root/"wake";wake_root.mkdir(mode=0o700)
+            ledger=root/"ledger";ledger.mkdir(mode=0o700)
+            wcert,wkey=certificate(wake_root,"wake","127.0.0.1")
+            def private(path,raw):
+                with os.fdopen(os.open(path,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600),"wb") as f:f.write(raw)
+                return path
+            wproof=SecretValue(b"w"*48)
+            sp=private(status_root/"proof.txt",proof.reveal_bytes())
+            wp=private(wake_root/"proof.txt",wproof.reveal_bytes())
+            class Control(TestWakeControl):
+                def __init__(self):self.release=new_id();self.receipts={};self.calls=[]
+                def review(self):return {"manifest_sha256":"a"*64,"sequence":1,"release_id":self.release}
+                def queue(self,request_id,expected_manifest_sha256):
+                    assert expected_manifest_sha256=="a"*64
+                    self.calls.append(request_id);now=int(time.time())
+                    return self.receipts.setdefault(request_id,{"request_id":request_id,"manifest_sha256":expected_manifest_sha256,
+                        "queued_at":now,"expires_at":now+1800,"claimed_at":None,"status":"queued","result":None})
+            control=Control()
+            relay=cleanup.enter_context(TestWakeServer(control,wproof,TlsServerPolicy(wcert,wkey),org,event,profile="test"))
+            wt=Thread(target=relay.serve_forever,daemon=True);wt.start()
+            cleanup.callback(lambda:(relay.shutdown(),wt.join(3)))
+            sc=private(status_root/"config.json",encode_canonical({"org_id":org,"event_id":event,"origin":f"https://127.0.0.1:{status.server_port}","ca_file":cert.name,"read_proof":sp.name}))
+            wc=private(wake_root/"config.json",encode_canonical({"org_id":org,"event_id":event,"origin":f"https://127.0.0.1:{relay.server_port}","ca_file":wcert.name,"wake_proof":wp.name}))
+            cert_pin=sha256(x509.load_pem_x509_certificate(wcert.read_bytes()).public_bytes(serialization.Encoding.DER)).hexdigest()
+            actions=cleanup.enter_context(open_wake(cfg,login,sc,sha256(sc.read_bytes()).hexdigest(),wc,sha256(wc.read_bytes()).hexdigest(),cert_pin,ledger))
+            bound.configure_bench_check(actions)
         class SimulatedPeerOnlyInTest(BoundOwnerServer):
             def get_request(self):
                 sock,actual=super().get_request()
@@ -74,9 +105,12 @@ def main(candidate,artifact):
                     for name,raw in files.items():
                         fd=os.open(root/name,os.O_CREAT|os.O_EXCL|os.O_WRONLY,0o600)
                         with os.fdopen(fd,"wb") as f:f.write(raw)
-                    run([str(binary),str(root),"registered"],check=True,timeout=60)
+                    run([str(binary),str(root),"registered-wake" if with_wake else "registered"],check=True,timeout=60)
+                    if with_wake:
+                        assert control.calls==["44444444-4444-4444-8444-444444444444"]
+                        assert actions.db.execute("SELECT count(*) FROM audit WHERE state='completed'").fetchone()==(1,)
                 finally:srv.shutdown();thread.join(3)
         finally:login.close();status.shutdown();st.join(3);status.server_close()
     print("Packaged registered owner status and portable Windows client actual TLS passed; private key and approved peer synthetic only.")
 
-if __name__=="__main__":main(*(Path(p).resolve() for p in sys.argv[1:]))
+if __name__=="__main__":main(*(Path(p).resolve() for p in sys.argv[1:3]),with_wake="--wake" in sys.argv[3:])
