@@ -29,7 +29,7 @@ public final class MainActivity extends Activity {
     private static final String[] COMMANDS={"List registered targets","Target health/version","Server and test host diagnostics","Server config preview (interval,timeout)","Server start preview","Server stop preview","Server restart preview","Application status","Application update preview (SHA-256)","Database status","Database backup preview","Database restore preview (snapshot UUID)","Database migration preview (snapshot UUID)","Refresh owner session","Ecosystem summary (read-only)","Host updater status (read-only)","Check signed owner update offer","Stage signed test APK (no install)","Create absent test database","Update synthetic fixture","Reset test database (backup)","Delete test database (backup)","Refresh registered and approved device choices","Review exact add/remove device","Refresh separate simulated release targets","Review exact promotion/rollback","Review exact earlier approved-CI bench check"};
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private volatile boolean active;
-    private boolean busy,connected,closing,selectingProfile;
+    private boolean busy,connected,closing,selectingProfile,recreating;
     private Button importProfile,clearProfile,refreshTargets;
     private Spinner targetPicker,category,argumentPicker;
     private volatile java.util.List<OwnerPresentation.Target> choices=java.util.Collections.emptyList();
@@ -48,6 +48,7 @@ public final class MainActivity extends Activity {
     private final android.os.Handler expiryWatch=new android.os.Handler(android.os.Looper.getMainLooper());
     private ScrollView scroll;
     private OwnerClient client;
+    private RegisteredOwnerPanel registeredPanel;
     private OwnerDeviceVault vault;
     private LinearLayout panel;
     private TextView output;
@@ -63,6 +64,14 @@ public final class MainActivity extends Activity {
         panel.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS);scroll.addView(panel);setContentView(scroll);
         TextView title=text("LFC Thor Master Control Panel",22);if(android.os.Build.VERSION.SDK_INT>=28)title.setAccessibilityHeading(true);
         text("Owner-only • isolated test build • no production access",16);
+        if(RegisteredOwnerStore.configured(this)){
+            try{registeredPanel=new RegisteredOwnerPanel(this,panel,RegisteredOwnerStore.load(this),this::recreateProfile);}
+            catch(Exception denied){
+                text("Stored public profile, approved pins or local device key unavailable. No connection attempted.",16);
+                button("Forget saved public profile").setOnClickListener(v->{try{RegisteredOwnerStore.forget(this);recreateProfile();}catch(Exception unavailable){android.widget.Toast.makeText(this,"Public profile not cleared.",android.widget.Toast.LENGTH_LONG).show();}});
+            }return;
+        }
+        button("Import stable registered owner status profile").setOnClickListener(v->{if(!connected&&!busy)RegisteredOwnerSetup.open(this,this::recreateProfile);});
         text("Server management  •  Applications  •  Databases",18);
         button("Prepare registered owner device").setOnClickListener(v->{if(!connected&&!busy)BoundOwnerSetup.enrollment(this);});
         button("Connect registered IPv6 device").setOnClickListener(v->{if(!connected&&!busy)BoundOwnerSetup.connect(this,()->recreate());});
@@ -123,6 +132,7 @@ public final class MainActivity extends Activity {
         });
         renderWorkspace();controls();expiryWatch.postDelayed(expiryCheck,1000);
     }
+    private void recreateProfile(){recreating=true;recreate();}
     private int dp(int v){return (int)(getResources().getDisplayMetrics().density*v+.5f);}
     private TextView text(String value,int size){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setSaveEnabled(false);panel.addView(t);return t;}
     private EditText input(String hint,int type,int max){EditText v=new EditText(this);v.setHint(hint);v.setContentDescription(hint);v.setInputType(type);v.setSingleLine(true);
@@ -313,6 +323,6 @@ public final class MainActivity extends Activity {
         super.onActivityResult(code,result,data);
         if(code==BenchProfilePicker.REQUEST){selectingProfile=false;if(result==RESULT_OK)BenchProfilePicker.result(this,data,()->recreate());}
     }
-    @Override protected void onPause(){super.onPause();if(selectingProfile&&!connected)return;leave();if(!isFinishing())finish();}
-    @Override protected void onDestroy(){leave();super.onDestroy();}
+    @Override protected void onPause(){super.onPause();if(recreating)return;if(registeredPanel!=null){registeredPanel.close();if(!isFinishing())finish();return;}if(selectingProfile&&!connected)return;leave();if(!isFinishing())finish();}
+    @Override protected void onDestroy(){if(registeredPanel!=null){registeredPanel.close();worker.shutdown();}else leave();super.onDestroy();}
 }

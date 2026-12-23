@@ -12,7 +12,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"src"))
 
 
-def run(candidate,artifact=None):
+def run(candidate,artifact=None,java_classes=None):
     if artifact is not None:sys.path.insert(0,str(artifact))
     from lfc_owner.bootstrap import verified_foundation
     if artifact is not None:
@@ -104,6 +104,7 @@ def run(candidate,artifact=None):
                         conn.request("POST",path,encode_canonical(body),headers={"Content-Type":"application/json",**(headers or {})})
                         res=conn.getresponse();return res.status,json.loads(res.read())
                     finally:conn.close()
+                post.origin=f"https://[::1]:{server.server_port}"
                 try:yield post
                 finally:server.shutdown();thread.join(3)
         def login_path(c,command):return f"/owner-login/v1/{c}/devices/{devices[c]}/{command}"
@@ -170,6 +171,22 @@ def run(candidate,artifact=None):
                 (identity/"profile.json").write_bytes(original_profile)
                 wall[0]+=301;ticks[0]+=301
                 assert bound_call(post,"windows",new_token,"session-open")[0]==403
+                if java_classes is not None:
+                    selected[0]=peers["android"]
+                    row=next(d for d in rows if d.device_id==devices["android"])
+                    ca_der=ssl.PEM_cert_to_DER_cert(cert.read_text());ca_sha=sha256(ca_der).hexdigest()
+                    record={"schema_version":1,"profile":"registered-owner-test-device","client":"android",
+                        "origin":"https://[fd12::99]:39001","org":org,"event":event,"device":row.device_id,
+                        "approved_ipv6":row.ipv6,"ca_b64":b64encode(ca_der).decode(),"ca_sha256":ca_sha,
+                        "spki_sha256":row.fingerprint,"registered_profile_sha256":pin}
+                    (root/"registered-profile.json").write_bytes(encode_canonical(record))
+                    (root/"native-config.json").write_bytes(encode_canonical({"actual_local_tls":post.origin,"ca_sha256":ca_sha,
+                        "registered_profile_sha256":pin,"epoch":wall[0],"otp":_otp(seed.reveal_bytes(),wall[0]//30)}))
+                    (root/"native-public.der").write_bytes(row.public_key_der)
+                    private_path=root/"native-test-private.der"
+                    private_path.write_bytes(keys["android"].private_bytes(serialization.Encoding.DER,serialization.PrivateFormat.PKCS8,serialization.NoEncryption()))
+                    private_path.chmod(0o600)
+                    subprocess.run(["java","-cp",str(java_classes),"lfc.owner.android.api.RegisteredOwnerAndroidProbe",str(root)],check=True,timeout=60)
             if artifact is not None:
                 config_file=root/"config.json";config_file.write_bytes(encode_canonical({"schema_version":1,"profile":"test","log_level":"INFO"}))
                 ca_digest=sha256(ssl.PEM_cert_to_DER_cert(cert.read_text())).hexdigest()
@@ -182,4 +199,4 @@ def run(candidate,artifact=None):
         print("Registered synthetic owner stable profile / password + TOTP + P-256 challenge, persistent lock/replay, exact private TLS status, busy/denial/logout/restart verified. Actual ::1 denied, approved peer simulated in test only.")
 
 
-if __name__=="__main__":run(Path(sys.argv[1]).resolve(),Path(sys.argv[2]).resolve() if len(sys.argv)>2 else None)
+if __name__=="__main__":run(Path(sys.argv[1]).resolve(),Path(sys.argv[2]).resolve() if len(sys.argv)>2 else None,Path(sys.argv[3]).resolve() if len(sys.argv)>3 else None)

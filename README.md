@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.28 (exact Foundation65 / Staff33 / Reg29, existing registered-device Level 0 bench-check review/queue, device administration, independent promotion simulation and disposable database lifecycle). Native Windows dev.19 and Master Android dev.17 retain reviewed Owner27/Foundation65 service pins until the separate Owner28 native alignment; owner proof scope unchanged. Historical R14 clients remain separate. No live privileged access or production connections.
+**Development status:** Owner service dev.30 (exact Foundation65 / Staff33 / Reg29, separate registered status-only MFA and stable public device profiles plus existing isolated test fixture capabilities). Master Android dev.18 independently pins Owner30 and adds persistent public trust + fresh device-bound MFA + read-only host status. Native Windows dev.19 remains pinned to exact Owner28 pending its registered status-client work. Historical cohorts remain immutable. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -243,3 +243,5 @@ Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual 
 **015.20 — persistent registered owner TEST status login:** [Evidence and local setup](docs/transactions/015.20-REGISTERED_OWNER_STATUS_LOGIN.md). Stable independently pinned local owner profile, device-key/ULA challenge, synthetic password/TOTP and restart-safe replay/lockout; dedicated read-only status listener and short exact-device proof, not permanent bearer. Native sign-in and actual host wiring/physical acceptance follow separately.
 
 **015.21 — registered owner stable public device profiles:** [Evidence](docs/transactions/015.21-REGISTERED_PUBLIC_DEVICE_PROFILE.md). Exact independent local trust pins and per-device public records without access token, password/MFA secret or TLS private key; existing registration preserved. Native import/login and actual device acceptance pending.
+
+**015.22 — Android registered owner status client:** [Evidence](docs/transactions/015.22-ANDROID_REGISTERED_STATUS_CLIENT.md). Android18 exact Owner30 public trust and fresh P-256/MFA login, dedicated read-only status, no persistent credential or management controls. Actual portable TLS and deterministic APK builds passed; physical acceptance pending.
