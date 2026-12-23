@@ -64,12 +64,14 @@ public final class MainActivity extends Activity {
         TextView title=text("LFC Thor Master Control Panel",22);if(android.os.Build.VERSION.SDK_INT>=28)title.setAccessibilityHeading(true);
         text("Owner-only • isolated test build • no production access",16);
         text("Server management  •  Applications  •  Databases",18);
+        button("Prepare registered owner device").setOnClickListener(v->{if(!connected&&!busy)BoundOwnerSetup.enrollment(this);});
+        button("Connect registered IPv6 device").setOnClickListener(v->{if(!connected&&!busy)BoundOwnerSetup.connect(this,()->recreate());});
         importProfile=button("Import signed owner test profile");
         importProfile.setOnClickListener(v->{if(connected||busy)return;selectingProfile=true;try{BenchProfilePicker.open(this);}catch(android.content.ActivityNotFoundException unavailable){selectingProfile=false;android.widget.Toast.makeText(this,"File picker unavailable",android.widget.Toast.LENGTH_LONG).show();}});
         clearProfile=button("Disconnect imported profile");clearProfile.setEnabled(RuntimeOwnerBench.hasSelection());
         clearProfile.setOnClickListener(v->{if(connected||busy)return;RuntimeOwnerBench.clear();recreate();});
         if(!RuntimeOwnerBench.enabled()){
-            text("Disconnected. Import the public owner-only signed profile from the running Pi bench. Verify its certificate fingerprint independently; staff and attendee profiles are not accepted.",16);
+            text("Disconnected. Prepare your registered IPv6 device or import a signed legacy test profile. Both require verified server trust; staff and attendee profiles are not accepted.",16);
             return;
         }
         active=true;

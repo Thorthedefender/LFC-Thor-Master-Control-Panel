@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.16 (optional registered IPv6/key-bound test fixture); R14 Windows dev.13 and Android dev.11 remain historical matched dev15 private synthetic clients; cross-provider summaries, generation-bound controls and protected local test-proof renewal. No live privileged access or production connections.
+**Development status:** Owner service dev.16 (optional registered IPv6/key-bound test fixture); Android dev.12 registered-device test connection; R14 Windows dev.13 and Android dev.11 remain historical matched dev15 private synthetic clients; cross-provider summaries, generation-bound controls and protected local test-proof renewal. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -157,3 +157,13 @@ Exact owner service dev.9 and native dev.3 included in Foundation's signed local
 ## 014.01 — Registered owner device connector (service dev.16)
 
 [014.01 evidence and operator setup](docs/transactions/014.01-BOUND_OWNER_DEVICE_CONNECTOR.md). New exact Foundation52 signed development runtime pin; optional `owner-device-fixture` requires a locally approved private P-256 public-key/IPv6 inventory, an explicit ULA test bind (or ::1 denial test), separate external test TLS certificate/key, and the owning identity/session/MFA/preview/approval rules. No legacy fallback on that listener and no web master. Current R14 binaries and native pin remain dev15; updated native connection and OS key enrollment pending.
+
+## 014.02 — Android registered device setup and bound connection (Android dev12)
+
+New native build targets exact owner16 service and verified Foundation52 runtime with Foundation53 shared signer source pin. Build/test commands in [014.02 evidence](docs/transactions/014.02-ANDROID_BOUND_OWNER_CONNECTION.md). Prepare the device's P-256 public enrollment record in Android, locally approve key and ULA IPv6 on the owner test fixture, export a public profile via `scripts/export_bound_profile.py`, confirm independent CA fingerprint and connect using the current synthetic MFA proof. Tested portable TLS with real owner16 and simulated approved IPv6 peer; compiled reproducible API35 unsigned APK. Physical Android KeyStore/actual network, Windows bound parity and new signed integrated test cohort remain pending. Historical R14 signed native programs remain separate.
+
+```sh
+python scripts/build_android.py --candidate /path/to/foundation52 --provider /path/to/owner16.pyz --output-dir dist/android12 --mode apk --sdk /path/to/sdk35
+python tests/bound_owner_android.py /path/to/foundation52 /path/to/owner16.pyz
+python tests/android_owner.py /path/to/foundation52 /path/to/owner16.pyz /path/to/sdk35
+```
