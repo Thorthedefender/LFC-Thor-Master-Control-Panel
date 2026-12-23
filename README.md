@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.19 (common Foundation57 and current Staff25/Reg22 summary contracts, registered IPv6/key-bound test fixture, disposable database lifecycle). Native Windows dev.16 and Master Android dev.14 remain exact-pinned to owner dev.18 until revalidated against this new backend. Historical R14 clients remain separate. No live privileged access or production connections.
+**Development status:** Owner service dev.19 (common Foundation57 and current Staff25/Reg22 summary contracts, registered IPv6/key-bound test fixture, disposable database lifecycle). Native Windows dev.16 and Master Android dev.14 are now exact-pinned to owner dev.19 and revalidated; their artifact bytes are unchanged. Historical R14 clients remain separate. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -181,3 +181,5 @@ Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual 
 **015.02 — Round 2 native disposable database lifecycle (local review candidate):** Windows dev.16 and owner Android dev.14 expose create/update/reset/delete in the Databases category, alongside backup/migration/isolated restore. Exact snapshot selection for reset/delete expires after 30 seconds; the service independently checks fresh current backup and owner approval. Absent source is explicitly shown without reporting it as healthy. No production database or unguarded operation. The provider pin must name the verified remote dev18 source before external distribution.
 
 **015.03 — Round 2 common runtime:** current owner backend dev.19 pins the exact signed Foundation57 plus independently reviewed Staff25/Reg22 summary contracts. Actual same-event TLS paid synthetic aggregate, cross-realm denial, and outage-without-stale, database lifecycle, worker/app rollback, IPv6 request proof and package readiness passed. [015.03 evidence](docs/transactions/015.03-COMMON_RUNTIME_HR.md). Level 0 update and device control expansion follows.
+
+**015.04 — Native owner dev.19 alignment:** exact backend and contract pins; actual paired test TLS application/database workflow, recovery, bound owner device proof, cross-provider summary and partial outage tests on both native portable clients. Exact x64 EXE and unsigned APK reproduced with pinned tools. [015.04 evidence](docs/transactions/015.04-NATIVE_CURRENT_COHORT.md). No physical device or production acceptance.
