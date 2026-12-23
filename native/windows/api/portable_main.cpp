@@ -132,6 +132,18 @@ int main(int argc,char** argv){
         client.database_preview("66666666-6666-4666-8666-666666666666",db,"migrate",backup);state(client.approve(),"approved");state(client.execute(),"completed");
         auto migrated=presentation::database(client.database_status(db));
         if(migrated.text.find("Schema version: 2")==std::string::npos||migrated.text.find("Isolated restores: 1")==std::string::npos||migrated.text.find("No further registered migration")==std::string::npos)throw std::runtime_error("Migrated database view mismatch");
+        auto lifecycle=[&](const std::string& id,const std::string& kind,std::optional<std::string> snapshot={}){
+            client.database_preview(id,db,kind,snapshot);state(client.approve(),"approved");state(client.execute(),"completed");
+        };
+        lifecycle("77777777-7777-4777-8777-777777777777","update");
+        const std::string current="88888888-8888-4888-8888-888888888888";
+        lifecycle(current,"backup");lifecycle("99999999-9999-4999-8999-999999999999","reset",current);
+        const std::string baseline="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+        lifecycle(baseline,"backup");lifecycle("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb","delete",baseline);
+        auto absent=presentation::database(client.database_status(db));
+        if(absent.text.find("Integrity: absent")==std::string::npos||absent.text.find("Source absent")==std::string::npos)throw std::runtime_error("Absent fixture view mismatch");
+        lifecycle("cccccccc-cccc-4ccc-8ccc-cccccccccccc","create");
+        if(presentation::database(client.database_status(db)).text.find("Schema version: 1")==std::string::npos)throw std::runtime_error("Create fixture view mismatch");
         client.sign_out();if(client.active())throw std::runtime_error("Signout failed");
         std::cout<<"Native-owner Windows portable TLS workflow and strict application/database views passed\n";return 0;
     }catch(const std::exception&){std::cerr<<"Owner test workflow denied or unavailable\n";return 2;}

@@ -103,6 +103,15 @@ public final class PortableMain {
             client.databasePreview(op(),db,"migrate",backup);state(client.approve(),"approved");state(client.execute(),"completed");
             lfc.owner.android.api.OwnerResources.View migrated=lfc.owner.android.api.OwnerResources.database(client.databaseStatus(db));
             if(!migrated.text.contains("Schema version: 2")||!migrated.text.contains("Isolated restores: 1")||!migrated.text.contains("No further registered migration"))throw new IllegalStateException("Migrated DB status unavailable");
+            client.databasePreview(op(),db,"update",null);state(client.approve(),"approved");state(client.execute(),"completed");
+            String current=op();client.databasePreview(current,db,"backup",null);state(client.approve(),"approved");state(client.execute(),"completed");
+            client.databasePreview(op(),db,"reset",current);state(client.approve(),"approved");state(client.execute(),"completed");
+            String baseline=op();client.databasePreview(baseline,db,"backup",null);state(client.approve(),"approved");state(client.execute(),"completed");
+            client.databasePreview(op(),db,"delete",baseline);state(client.approve(),"approved");state(client.execute(),"completed");
+            String absent=lfc.owner.android.api.OwnerResources.database(client.databaseStatus(db)).text;
+            if(!absent.contains("Integrity: absent")||!absent.contains("Source absent"))throw new IllegalStateException("Absent DB status unavailable");
+            client.databasePreview(op(),db,"create",null);state(client.approve(),"approved");state(client.execute(),"completed");
+            if(!lfc.owner.android.api.OwnerResources.database(client.databaseStatus(db)).text.contains("Schema version: 1"))throw new IllegalStateException("Created DB status unavailable");
             if(!client.close(false)||client.active())throw new IllegalStateException("Signout failed");
             System.out.println("Owner Android portable TLS workflow and strict application/database views passed");
         }catch(Exception e){System.err.println("Owner test workflow denied or unavailable");System.exit(2);}

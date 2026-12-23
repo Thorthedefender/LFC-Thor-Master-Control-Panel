@@ -24,7 +24,7 @@ namespace lfc::owner {
 namespace {
 constexpr UINT Finished=WM_APP+1;
 enum Id{Origin=100,Org,Event,Device,Proof,Target,Operation,Argument,Command,Connect,Run,Approve,Execute,SignOut,Revoke,Remember,Load,Forget,Output,Import,NewOp,Category,Choice,PrepareBound,ImportBound};
-constexpr std::array<const wchar_t*,18> choices={L"List registered targets",L"Target health / version",L"Server and test host diagnostics",L"Server config preview (interval,timeout)",L"Server start preview",L"Server stop preview",L"Server restart preview",L"Application status",L"Application update preview (candidate SHA-256)",L"Database status",L"Database backup preview",L"Database restore preview (snapshot UUID)",L"Database migration preview (snapshot UUID)",L"Refresh owner session",L"Ecosystem summary (read-only)",L"Host updater status (read-only)",L"Check signed owner update offer",L"Stage signed owner TEST EXE"};
+constexpr std::array<const wchar_t*,22> choices={L"List registered targets",L"Target health / version",L"Server and test host diagnostics",L"Server config preview (interval,timeout)",L"Server start preview",L"Server stop preview",L"Server restart preview",L"Application status",L"Application update preview (candidate SHA-256)",L"Database status",L"Database backup preview",L"Database restore preview (snapshot UUID)",L"Database migration preview (snapshot UUID)",L"Refresh owner session",L"Ecosystem summary (read-only)",L"Host updater status (read-only)",L"Check signed owner update offer",L"Stage signed owner TEST EXE",L"Create absent test database",L"Update synthetic fixture",L"Reset test database (backup)",L"Delete test database (backup)"};
 std::wstring widen(std::string_view text){
     if(text.empty())return {};
     int size=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text.data(),static_cast<int>(text.size()),nullptr,0);
@@ -56,7 +56,7 @@ struct Workspace {
             case 0:command_ids={0,1,13,14};break;
             case 1:command_ids={1,2,3,4,5,6};break;
             case 2:command_ids={1,7,8};break;
-            case 3:command_ids={1,9,10,11,12};break;
+            case 3:command_ids={1,9,10,11,12,18,19,20,21};break;
             case 4:command_ids={15,16,17};break;
             default:command_ids.clear();
         }
@@ -78,7 +78,7 @@ struct Workspace {
         }
         if(!rendered_ids.empty())SendMessageW(get(Target),CB_SETCURSEL,selection,0);
     }
-    bool choice_needed(){int id=command();return id==8||id==11||id==12;}
+    bool choice_needed(){int id=command();return id==8||id==11||id==12||id==20||id==21;}
     std::string selected_argument(){
         if(!choice_needed()||!argument_fresh()||argument_target!=selected_target()||argument_kind!=(command()==8?"application":"database"))return {};
         auto row=SendMessageW(get(Choice),CB_GETCURSEL,0,0);
@@ -245,9 +245,9 @@ struct Workspace {
         if(selection==17&&MessageBoxW(window,L"Verify and stage the exact signed owner TEST EXE? No installation or execution.",L"Stage test package",MB_YESNO|MB_ICONQUESTION)!=IDYES)return;
         auto target=selected_target(),op=input(Operation),arg=choice_needed()?selected_argument():selection==3?input(Argument):std::string{};
         if(choice_needed()&&arg.empty()){show(L"Read application or database status for the selected target first, then select an exact candidate or backup.");return;}
-        if(selection>=1&&selection<=12&&target.empty()){show(L"Select a registered target first.");return;}
+        if(((selection>=1&&selection<=12)||(selection>=18&&selection<=21))&&target.empty()){show(L"Select a registered target first.");return;}
         start([this,selection,target,op,arg]{if(!owner)throw std::runtime_error("Sign in required");Json value;
-            bool is_preview=(selection>=4&&selection<=6)||selection==8||(selection>=10&&selection<=12);
+            bool is_preview=(selection>=4&&selection<=6)||selection==8||(selection>=10&&selection<=12)||(selection>=18&&selection<=21);
             if(is_preview&&!owner->pending_blocks_new())pending_display.clear();
 
             switch(selection){
@@ -260,7 +260,8 @@ struct Workspace {
             case 8:if(!argument_fresh())throw std::runtime_error("Current candidate selection expired");clear_arguments();value=owner->application_preview(op,target,arg);break;
             case 9:{clear_arguments();auto view=presentation::database(owner->database_status(target));arguments=std::move(view.choices);argument_target=target;argument_kind="database";argument_until=std::chrono::steady_clock::now()+std::chrono::seconds(30);return widen(view.text);}
             case 10:clear_arguments();value=owner->database_preview(op,target,"backup",{});break;
-            case 11:case 12:if(!argument_fresh())throw std::runtime_error("Current backup selection expired");clear_arguments();value=owner->database_preview(op,target,selection==11?"restore":"migrate",arg);break;
+            case 18:case 19:clear_arguments();value=owner->database_preview(op,target,selection==18?"create":"update",std::nullopt);break;
+            case 11:case 12:case 20:case 21:if(!argument_fresh())throw std::runtime_error("Current backup selection expired");clear_arguments();value=owner->database_preview(op,target,selection==11?"restore":selection==12?"migrate":selection==20?"reset":"delete",arg);break;
             case 13:value=owner->status();break;case 14:return widen(presentation::summary(owner->summary_status()));case 15:return widen(owner->update_status());case 16:return widen(check_update(false));case 17:return widen(check_update(true));default:throw std::invalid_argument("Select typed command");
             }auto rendered=widen(encode_json(value));if(is_preview){pending_display=widen(owner->pending_summary());return pending_display;}return rendered;});
     }

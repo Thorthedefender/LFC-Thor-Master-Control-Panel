@@ -151,7 +151,7 @@ public final class OwnerClient {
     }
     public Map<String,Object> applicationPreview(String op,String target,String sha)throws IOException{return preview("app",op,target,fields("candidate_sha256",hash(sha)));}
     public Map<String,Object> databasePreview(String op,String target,String kind,String snapshot)throws IOException{
-        if("backup".equals(kind)){if(snapshot!=null)throw denied();}else if("restore".equals(kind)||"migrate".equals(kind))OwnerTransport.id(snapshot);else throw denied();
+        if("backup".equals(kind)||"create".equals(kind)||"update".equals(kind)){if(snapshot!=null)throw denied();}else if("restore".equals(kind)||"migrate".equals(kind)||"reset".equals(kind)||"delete".equals(kind))OwnerTransport.id(snapshot);else throw denied();
         return preview("db",op,target,fields("kind",kind,"snapshot_id",snapshot));
     }
     private Map<String,Object> transition(String command)throws IOException{

@@ -26,7 +26,7 @@ import lfc.owner.android.api.OwnerOperationJournal;
 
 /** Dedicated owner APK. No browser, staff identity, offline privileged actions or production origin. */
 public final class MainActivity extends Activity {
-    private static final String[] COMMANDS={"List registered targets","Target health/version","Server and test host diagnostics","Server config preview (interval,timeout)","Server start preview","Server stop preview","Server restart preview","Application status","Application update preview (SHA-256)","Database status","Database backup preview","Database restore preview (snapshot UUID)","Database migration preview (snapshot UUID)","Refresh owner session","Ecosystem summary (read-only)","Host updater status (read-only)","Check signed owner update offer","Stage signed test APK (no install)"};
+    private static final String[] COMMANDS={"List registered targets","Target health/version","Server and test host diagnostics","Server config preview (interval,timeout)","Server start preview","Server stop preview","Server restart preview","Application status","Application update preview (SHA-256)","Database status","Database backup preview","Database restore preview (snapshot UUID)","Database migration preview (snapshot UUID)","Refresh owner session","Ecosystem summary (read-only)","Host updater status (read-only)","Check signed owner update offer","Stage signed test APK (no install)","Create absent test database","Update synthetic fixture","Reset test database (backup)","Delete test database (backup)"};
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private volatile boolean active;
     private boolean busy,connected,closing,selectingProfile;
@@ -41,7 +41,7 @@ public final class MainActivity extends Activity {
     private int renderedCategory=-1;
     private final java.util.List<Integer> commandIds=new java.util.ArrayList<>();
     private static final String[] CATEGORIES={"Overview","Servers","Applications","Databases","Updates"};
-    private static final int[][] GROUPS={{0,13,14,15},{1,2,3,4,5,6},{1,7,8},{1,9,10,11,12},{15,16,17}};
+    private static final int[][] GROUPS={{0,13,14,15},{1,2,3,4,5,6},{1,7,8},{1,9,10,11,12,18,19,20,21},{15,16,17}};
     private static final String[] KINDS={"","server","application","database",""};
     private OwnerClient.PendingView shownPending;
     private boolean recoveryReady;
@@ -145,7 +145,7 @@ public final class MainActivity extends Activity {
     }
     private int group(){int selected=category==null?0:category.getSelectedItemPosition();return selected<0||selected>=GROUPS.length?0:selected;}
     private int selectedCommand(){int row=command==null?-1:command.getSelectedItemPosition();return row>=0&&row<commandIds.size()?commandIds.get(row):-1;}
-    private boolean previewCommand(int choice){return (choice>=4&&choice<=6)||choice==8||(choice>=10&&choice<=12);}
+    private boolean previewCommand(int choice){return (choice>=4&&choice<=6)||choice==8||(choice>=10&&choice<=12)||(choice>=18&&choice<=21);}
     private OwnerPresentation.Target chosenTarget(){Object item=targetPicker==null?null:targetPicker.getSelectedItem();return item instanceof OwnerPresentation.Target?(OwnerPresentation.Target)item:null;}
     private OwnerPresentation.Choice chosenArgument(){Object item=argumentPicker.getSelectedItem();return item instanceof OwnerPresentation.Choice?(OwnerPresentation.Choice)item:null;}
     private void renderWorkspace(){
@@ -183,7 +183,7 @@ public final class MainActivity extends Activity {
         boolean targetNeeded=connected&&group()>=1&&group()<=3;
         targetPicker.setVisibility(targetNeeded?View.VISIBLE:View.GONE);target.setVisibility(targetNeeded?View.VISIBLE:View.GONE);
         int choice=selectedCommand();boolean previewAction=previewCommand(choice),blocked=shownPending!=null&&shownPending.blocksNew();
-        boolean candidateChoice=choice==8||choice==11||choice==12;
+        boolean candidateChoice=choice==8||choice==11||choice==12||choice==20||choice==21;
         arg.setVisibility(connected&&choice==3?View.VISIBLE:View.GONE);
         if(choice==3){arg.setHint("Heartbeat 50–500, timeout 500–5000 ms");arg.setContentDescription("Heartbeat interval and health timeout in milliseconds, comma separated");}
         argumentPicker.setVisibility(connected&&candidateChoice?View.VISIBLE:View.GONE);
@@ -250,7 +250,7 @@ public final class MainActivity extends Activity {
         final String t=selected==null?"":selected.id;
         if(previewCommand(choice)&&(op.getText().length()==0||(shownPending!=null&&shownPending.state.matches("completed|failed")&&shownPending.operation.equals(op.getText().toString()))))op.setText(UUID.randomUUID().toString());
         final String o=op.getText().toString();OwnerPresentation.Choice exact=chosenArgument();
-        final String a=(choice==8||choice==11||choice==12)?(exact==null?"":exact.id):arg.getText().toString();
+        final String a=(choice==8||choice==11||choice==12||choice==20||choice==21)?(exact==null?"":exact.id):arg.getText().toString();
         work(()->{
             if(client==null)throw new IllegalStateException();Map<String,Object> row;
             switch(choice){
@@ -262,7 +262,8 @@ public final class MainActivity extends Activity {
                 case 8:if(!argumentFresh()||!argumentTarget.equals(t))throw new IllegalStateException("Candidate selection expired");clearArguments();row=client.applicationPreview(o,t,a);break;
                 case 9:{clearArguments();OwnerResources.View view=OwnerResources.database(client.databaseStatus(t));arguments=view.choices;argumentTarget=t;argumentUntil=android.os.SystemClock.elapsedRealtime()+30000;return view.text;}
                 case 10:clearArguments();row=client.databasePreview(o,t,"backup",null);break;
-                case 11:case 12:if(!argumentFresh()||!argumentTarget.equals(t))throw new IllegalStateException("Backup selection expired");clearArguments();row=client.databasePreview(o,t,choice==11?"restore":"migrate",a);break;
+                case 18:case 19:clearArguments();row=client.databasePreview(o,t,choice==18?"create":"update",null);break;
+                case 11:case 12:case 20:case 21:if(!argumentFresh()||!argumentTarget.equals(t))throw new IllegalStateException("Backup selection expired");clearArguments();row=client.databasePreview(o,t,choice==11?"restore":choice==12?"migrate":choice==20?"reset":"delete",a);break;
                 case 13:row=client.status();break;
                 case 14:return OwnerPresentation.summary(client.summaryStatus());
                 case 15:return client.updateStatus();case 16:return RuntimeOwnerBench.update(captured,false,null);

@@ -40,8 +40,10 @@ std::string release_text(const Release& row){
 struct Source{std::int64_t schema;std::string schema_hash,content_hash;};
 Source source(const Json& j){
     auto& o=object(j);exact(o,{"schema_version","schema_sha256","content_sha256","integrity"});
-    if(text(o,"integrity",20)!="verified")deny();
-    return {number(o,"schema_version",1,2),digest(o,"schema_sha256"),digest(o,"content_sha256")};
+    auto integrity=text(o,"integrity",20);auto n=number(o,"schema_version",0,2);
+    auto schema=digest(o,"schema_sha256"),content=digest(o,"content_sha256");
+    if(n==0 ? (integrity!="absent"||schema!="92030b642658ab120f1229b153591c4244a901a1a85b5631d70df0400cf99cdf"||content!=schema) : integrity!="verified")deny();
+    return {n,schema,content};
 }
 std::string bytes(std::int64_t n){return std::to_string(n)+" bytes ("+std::to_string(n/1024)+" KiB)";}
 }
@@ -65,9 +67,9 @@ ResourceView application(const Json& j){
 ResourceView database(const Json& j){
     auto& o=object(j);exact(o,{"owner","engine","fixture","source","size_bytes","backups","restore_count"});
     if(text(o,"owner",64)!="LFC-Reg-System"||text(o,"engine",16)!="sqlite"||!o.at("fixture").as<bool>())deny();
-    auto state=source(o.at("source"));auto size=number(o,"size_bytes",1,16*1024*1024),restores=number(o,"restore_count",0,16);
+    auto state=source(o.at("source"));auto size=number(o,"size_bytes",0,16*1024*1024),restores=number(o,"restore_count",0,16);if((state.schema==0)!=(size==0))deny();
     const auto& snapshots=o.at("backups").as<Array>();if(snapshots.size()>16)deny();
-    ResourceView view{"Database control / SYNTHETIC TEST ONLY\r\nOwning service: LFC-Reg-System\r\nEngine: SQLite\r\nIntegrity: verified\r\nSchema version: "+std::to_string(state.schema)+"\r\nSize: "+bytes(size)+"\r\nSchema SHA-256: "+state.schema_hash+"\r\nContent fingerprint: "+state.content_hash+"\r\nIsolated restores: "+std::to_string(restores)+"\r\n\r\nENCRYPTED BACKUPS ("+std::to_string(snapshots.size())+")\r\n",{}};
+    ResourceView view{"Database control / SYNTHETIC TEST ONLY\r\nOwning service: LFC-Reg-System\r\nEngine: SQLite\r\nIntegrity: "+std::string(state.schema==0?"absent":"verified")+"\r\nSchema version: "+std::to_string(state.schema)+"\r\nSize: "+bytes(size)+"\r\nSchema SHA-256: "+state.schema_hash+"\r\nContent fingerprint: "+state.content_hash+"\r\nIsolated restores: "+std::to_string(restores)+"\r\n\r\nENCRYPTED BACKUPS ("+std::to_string(snapshots.size())+")\r\n",{}};
     std::set<std::string> seen;std::string newest;bool schema_match=false;
     for(auto& item:snapshots){
         auto& row=object(item);exact(row,{"snapshot_id","created_at","sha256","schema_version","schema_sha256","size_bytes"});
@@ -80,8 +82,8 @@ ResourceView database(const Json& j){
         view.choices.push_back({id,"Schema "+std::to_string(schema)+" / "+created+" / "+id.substr(0,8)});
     }
     view.text+=newest.empty()?"No encrypted backup yet.\r\n":"Latest backup: "+newest+"\r\n";
-    view.text+=state.schema==2?"No further registered migration.\r\n":schema_match?"Schema 1 backup available; exact content and migration plan checked at preview.\r\n":"Create a current schema 1 backup before migration.\r\n";
-    view.text+="Restore runs in an isolated test destination; never replaces the owning source.";
+    view.text+=state.schema==0?"Source absent. Explicit create restores synthetic baseline.\r\n":state.schema==2?"No further registered migration.\r\n":schema_match?"Schema 1 backup available; exact content and migration plan checked at preview.\r\n":"Create a current schema 1 backup before migration.\r\n";
+    view.text+="Restore is isolated. Reset returns to schema 1; delete quarantines the source. Reset/delete require a fresh exact backup and approval.";
     return view;
 }
 }

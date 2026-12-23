@@ -53,11 +53,11 @@ public final class OwnerResources {
         exact(o,"owner","engine","fixture","source","size_bytes","backups","restore_count");
         if(!"LFC-Reg-System".equals(o.get("owner"))||!"sqlite".equals(o.get("engine"))||!Boolean.TRUE.equals(o.get("fixture")))throw denied();
         Map<?,?> state=object(o.get("source"));exact(state,"schema_version","schema_sha256","content_sha256","integrity");
-        if(!"verified".equals(state.get("integrity")))throw denied();
-        long schema=number(state,"schema_version",1,2),size=number(o,"size_bytes",1,16*1024*1024),restores=number(o,"restore_count",0,16);
+        long schema=number(state,"schema_version",0,2),size=number(o,"size_bytes",0,16*1024*1024),restores=number(o,"restore_count",0,16);
         String schemaHash=hash(state,"schema_sha256"),contentHash=hash(state,"content_sha256");
+        if((schema==0)!=(size==0)||(schema==0?(!"absent".equals(state.get("integrity"))||!"92030b642658ab120f1229b153591c4244a901a1a85b5631d70df0400cf99cdf".equals(schemaHash)||!schemaHash.equals(contentHash)):!"verified".equals(state.get("integrity"))))throw denied();
         List<?> backups=rows(o,"backups",16);
-        StringBuilder out=new StringBuilder("Database control • SYNTHETIC TEST ONLY\nOwning service: LFC-Reg-System\nEngine: SQLite\nIntegrity: verified\nSchema version: "+schema+"\nSize: "+bytes(size)+"\nSchema SHA-256: "+schemaHash+"\nContent fingerprint: "+contentHash+"\nIsolated restores: "+restores+"\n\nENCRYPTED BACKUPS ("+backups.size()+")\n");
+        StringBuilder out=new StringBuilder("Database control • SYNTHETIC TEST ONLY\nOwning service: LFC-Reg-System\nEngine: SQLite\nIntegrity: "+(schema==0?"absent":"verified")+"\nSchema version: "+schema+"\nSize: "+bytes(size)+"\nSchema SHA-256: "+schemaHash+"\nContent fingerprint: "+contentHash+"\nIsolated restores: "+restores+"\n\nENCRYPTED BACKUPS ("+backups.size()+")\n");
         Set<String> seen=new HashSet<>();List<OwnerPresentation.Choice> choices=new ArrayList<>();String newest="";boolean matching=false;
         for(Object value:backups){
             Map<?,?> r=object(value);exact(r,"snapshot_id","created_at","sha256","schema_version","schema_sha256","size_bytes");
@@ -69,8 +69,8 @@ public final class OwnerResources {
             choices.add(new OwnerPresentation.Choice(id,"Schema "+version+" • "+created+" • "+id.substring(0,8)));
         }
         out.append(newest.isEmpty()?"No encrypted backup yet.\n":"Latest backup: "+newest+"\n");
-        out.append(schema==2?"No further registered migration.\n":matching?"Schema 1 backup available; exact content and migration plan checked at preview.\n":"Create a current schema 1 backup before migration.\n");
-        out.append("Restore runs in an isolated test destination; never replaces the owning source.");
+        out.append(schema==0?"Source absent. Explicit create restores synthetic baseline.\n":schema==2?"No further registered migration.\n":matching?"Schema 1 backup available; exact content and migration plan checked at preview.\n":"Create a current schema 1 backup before migration.\n");
+        out.append("Restore is isolated. Reset returns to schema 1; delete quarantines the source. Reset/delete require a fresh exact backup and approval.");
         return new View(out.toString(),choices);
     }
 }
