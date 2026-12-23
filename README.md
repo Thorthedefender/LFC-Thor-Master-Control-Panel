@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.23 (Foundation59/current Staff28/Reg24, bound Level 0 registered-device administration and independent promotion simulation with explicit rollback baseline, existing disposable database lifecycle). Native Windows dev.17 and Master Android dev.15 retain reviewed owner dev.22 pins until separate native integration. Historical R14 clients remain separate. No live privileged access or production connections.
+**Development status:** Owner service dev.23 (Foundation59/current Staff28/Reg24, bound Level 0 registered-device administration and independent promotion simulation with explicit rollback baseline, existing disposable database lifecycle). Native Windows dev.18 and Master Android dev.16 exact-pinned to reviewed Owner23; existing bound and legacy scopes unchanged. Historical R14 clients remain separate. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -193,3 +193,5 @@ Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual 
 **015.08 — Master Windows and Android bound Level 0:** [Windows](docs/transactions/015.08-WINDOWS_LEVEL0.md) | [Android](docs/transactions/015.08-ANDROID_BOUND_LEVEL0.md). Both select independently verified current eligible devices and separate release targets; fresh exact before/candidate/rollback plan, registered-key proof, typed preview/approval, and mandatory protected operation recovery. No production activation or physical device acceptance.
 
 **015.09 — exact Foundation59/Staff28/Reg24 owner summary runtime:** existing owner session, proof, Level0, summary and update-status contracts stay unchanged. [Evidence](docs/transactions/015.09-ATTENDANCE_COMMON_RUNTIME.md).
+
+**015.10 — matched Owner23 native controls:** [Evidence](docs/transactions/015.10-EXACT_OWNER23_NATIVE_PINS.md). Master Windows18 and dedicated Android16 exact reviewed provider pin and unchanged bound-only semantics.
