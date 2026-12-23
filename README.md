@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.15, Windows dev.13 and Android dev.11 private synthetic clients; cross-provider summaries, generation-bound controls and protected local test-proof renewal. No live privileged access or production connections.
+**Development status:** Owner service dev.16 (optional registered IPv6/key-bound test fixture); R14 Windows dev.13 and Android dev.11 remain historical matched dev15 private synthetic clients; cross-provider summaries, generation-bound controls and protected local test-proof renewal. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -14,12 +14,12 @@ Owner-only management of LFC server, application and database systems. Thor conf
 
 Follow Rules 1/1.1 and modular source, synthetic fixtures, exact upstream pins, local tests, reviewed changes and rollback evidence. Thor retains final product authority.
 
-## Current exact development build (owner service dev.15; Windows13 / Android11)
+## Historical matched native R14 development build (owner service dev.15; Windows13 / Android11)
 
-Use the independently verified Foundation **dev.21** candidate and exact owner service **dev.15** artifact (see config native client pins). The transaction sections below retain their historical versions; use these current commands for new local builds. No GitHub Actions, real data or production.
+For R14 native regression use the independently verified historical Foundation **dev.21** candidate and exact owner service **dev.15** artifact (see config native client pins and historical source). Do not build a mixed new native/old provider cohort; dev16 is not the current R14 native pin. No GitHub Actions, real data or production.
 
 ```sh
-python scripts/build.py --output-dir dist/owner
+python scripts/build.py --output-dir dist/owner # from exact reviewed historical dev15 source
 python scripts/build_windows.py --candidate /path/to/foundation-dev21 --provider dist/owner/lfc-thor-master-control-panel-0.1.0-dev.15.pyz --output-dir dist/win --mode windows --compiler /verified/llvm-mingw/bin/x86_64-w64-mingw32-clang++ --curl /path/to/verified-static-curl
 python scripts/build_android.py --candidate /path/to/foundation-dev21 --provider dist/owner/lfc-thor-master-control-panel-0.1.0-dev.15.pyz --output-dir dist/android --mode apk --sdk /verified/android-sdk
 python tests/windows_owner.py /path/to/foundation-dev21 dist/owner/lfc-thor-master-control-panel-0.1.0-dev.15.pyz
@@ -153,3 +153,7 @@ Exact owner service dev.9 and native dev.3 included in Foundation's signed local
 **013.14 — exact owner15 native compatibility:** Windows12 and Android10 retain identical native binaries while exact service build pins advance to owner15 and Staff22/Reg20 aggregate. Actual independent portable ready/partial summary and native unsigned rebuild byte equality. [013.14 evidence](docs/transactions/013.14-NATIVE_OWNER15_PIN.md).
 
 **013.15 — readable typed application and database status, Windows13 / Android11:** actual owner-selected registered synthetic app status (worker health, current verified release, configuration/interval, generation, exact candidate hashes) and database status (SQLite schema and integrity, size, encrypted backup metadata/freshness, isolated restore count). Strict exact report validation, bounded choices disabled when unhealthy or expired, 30s candidate/backup selection, refresh before a new preview. Provider-local scope, step-up, stable exact approval/execution and protected operation recovery remain authoritative. Existing owner15 service and host diagnostics unchanged. [013.15 evidence](docs/transactions/013.15-NATIVE_RESOURCE_STATUS.md).
+
+## 014.01 — Registered owner device connector (service dev.16)
+
+[014.01 evidence and operator setup](docs/transactions/014.01-BOUND_OWNER_DEVICE_CONNECTOR.md). New exact Foundation52 signed development runtime pin; optional `owner-device-fixture` requires a locally approved private P-256 public-key/IPv6 inventory, an explicit ULA test bind (or ::1 denial test), separate external test TLS certificate/key, and the owning identity/session/MFA/preview/approval rules. No legacy fallback on that listener and no web master. Current R14 binaries and native pin remain dev15; updated native connection and OS key enrollment pending.

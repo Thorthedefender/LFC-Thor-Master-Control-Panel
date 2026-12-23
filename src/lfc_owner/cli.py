@@ -20,8 +20,16 @@ def main():
     parser.add_argument("--test-summary-config",type=Path)
     parser.add_argument("--test-update-status-config",type=Path)
     parser.add_argument("--test-proof-directory",type=Path,help="Explicit private empty local directory for synthetic owner proof renewal.")
-    parser.add_argument("command", choices=("doctor", "serve", "owner-fixture"))
+    parser.add_argument("--test-device-inventory",type=Path)
+    parser.add_argument("--test-device-bind-ipv6")
+    parser.add_argument("--test-device-tls-cert",type=Path)
+    parser.add_argument("--test-device-tls-key",type=Path)
+    parser.add_argument("command", choices=("doctor", "serve", "owner-fixture", "owner-device-fixture"))
     args = parser.parse_args()
+    device_options=(args.test_device_inventory,args.test_device_bind_ipv6,args.test_device_tls_cert,args.test_device_tls_key)
+    device_mode=args.command=="owner-device-fixture"
+    if (device_mode and not all(device_options)) or (not device_mode and any(device_options)):
+        parser.error("Device fixture requires explicit local inventory, IPv6 bind and separate TLS certificate/key.")
     if not 0 <= args.port <= 65535:
         parser.error("Port outside local range.")
     try:
@@ -44,26 +52,39 @@ def main():
                 from .identity.fixture import owner_fixture
                 summary=None
                 if args.test_summary_config is not None:
-                    if args.command!="owner-fixture":raise ValueError("Summary requires explicit test owner fixture")
+                    if args.command not in ("owner-fixture","owner-device-fixture"):raise ValueError("Summary requires explicit test owner fixture")
                     from .summary.gateway import load_fixture_config
                     summary=load_fixture_config(args.test_summary_config)
                 updates=None
                 if args.test_update_status_config is not None:
-                    if args.command!="owner-fixture":raise ValueError("Update status requires explicit test owner fixture")
+                    if args.command not in ("owner-fixture","owner-device-fixture"):raise ValueError("Update status requires explicit test owner fixture")
                     from .updates.gateway import load_fixture_config
                     updates=load_fixture_config(args.test_update_status_config)
-                if args.test_proof_directory is not None and args.command!="owner-fixture":raise ValueError("Local test proof renewal requires owner-fixture")
-                fixture=owner_fixture(config,policy,summary=summary,updates=updates,proof_directory=args.test_proof_directory) if args.command=="owner-fixture" else nullcontext((None,{}))
-                with fixture as (owner,metadata), LocalServer(args.port, runtime, policy,owner=owner) as server:
-                    print(json.dumps({"service": SERVICE, "host": "127.0.0.1", "port": server.server_port,
-                                      "transport": "https", "profile": "test", **metadata}), flush=True)
-                    def stop(_signum, _frame):
-                        raise KeyboardInterrupt
-                    signal.signal(signal.SIGTERM, stop)
-                    try:
-                        server.serve_forever(poll_interval=0.1)
-                    except KeyboardInterrupt:
-                        pass
+                if args.test_proof_directory is not None and args.command not in ("owner-fixture","owner-device-fixture"):raise ValueError("Local test proof renewal requires owner-fixture")
+                fixture=owner_fixture(config,policy,summary=summary,updates=updates,proof_directory=args.test_proof_directory) if args.command in ("owner-fixture","owner-device-fixture") else nullcontext((None,{}))
+                with fixture as (owner,metadata):
+                    if device_mode:
+                        from .identity.bound_inventory import load_inventory
+                        from .identity.bound_provider import BoundOwnerProvider
+                        from .device_http import BoundOwnerServer
+                        bound=BoundOwnerProvider(config,owner,load_inventory(args.test_device_inventory,owner,metadata))
+                        device_tls=TlsServerPolicy(args.test_device_tls_cert.absolute(),args.test_device_tls_key.absolute())
+                        server=BoundOwnerServer(config,args.test_device_bind_ipv6,args.port,device_tls,bound)
+                        host=server.bind
+                        metadata={**metadata,"device_proof_required":True}
+                    else:
+                        server=LocalServer(args.port,runtime,policy,owner=owner)
+                        host="127.0.0.1"
+                    with server:
+                        print(json.dumps({"service": SERVICE, "host": host, "port": server.server_port,
+                                          "transport": "https", "profile": "test", **metadata}), flush=True)
+                        def stop(_signum, _frame):
+                            raise KeyboardInterrupt
+                        signal.signal(signal.SIGTERM, stop)
+                        try:
+                            server.serve_forever(poll_interval=0.1)
+                        except KeyboardInterrupt:
+                            pass
                 return 0
             finally:
                 runtime.stop()
