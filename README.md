@@ -237,3 +237,5 @@ Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual 
 **015.17 — exact Owner27 native pins:** [Evidence](docs/transactions/015.17-EXACT_OWNER27_NATIVE_PINS.md). Native Windows19/Android17 metadata now matches reviewed Owner27; all four native/portable builds remain byte-identical. No new owner authority or physical approval.
 
 **015.18 — exact Reg29 owner summary alignment:** [Evidence](docs/transactions/015.18-REG29_OWNER_SUMMARY_RUNTIME.md). Foundation65/Staff33 retained, exact Reg29 minimized aggregate and owning scopes verified actual TLS; service dev28 reproducible. Ordinary account data never enters Master. Existing native pin alignment and physical acceptance follow; no Actions or deployment.
+
+**015.19 — exact Owner28 native provider metadata:** [Evidence](docs/transactions/015.19-EXACT_OWNER28_NATIVE_PINS.md). Windows19 and Android17 align to the reviewed new owner summary runtime; separate Master authority, exact native contract and existing device gates remain.
