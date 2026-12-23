@@ -14,6 +14,21 @@ Owner-only management of LFC server, application and database systems. Thor conf
 
 Follow Rules 1/1.1 and modular source, synthetic fixtures, exact upstream pins, local tests, reviewed changes and rollback evidence. Thor retains final product authority.
 
+## Current exact development build (owner service dev.15; Windows13 / Android11)
+
+Use the independently verified Foundation **dev.21** candidate and exact owner service **dev.15** artifact (see config native client pins). The transaction sections below retain their historical versions; use these current commands for new local builds. No GitHub Actions, real data or production.
+
+```sh
+python scripts/build.py --output-dir dist/owner
+python scripts/build_windows.py --candidate /path/to/foundation-dev21 --provider dist/owner/lfc-thor-master-control-panel-0.1.0-dev.15.pyz --output-dir dist/win --mode windows --compiler /verified/llvm-mingw/bin/x86_64-w64-mingw32-clang++ --curl /path/to/verified-static-curl
+python scripts/build_android.py --candidate /path/to/foundation-dev21 --provider dist/owner/lfc-thor-master-control-panel-0.1.0-dev.15.pyz --output-dir dist/android --mode apk --sdk /verified/android-sdk
+python tests/windows_owner.py /path/to/foundation-dev21 dist/owner/lfc-thor-master-control-panel-0.1.0-dev.15.pyz
+python tests/android_owner.py /path/to/foundation-dev21 dist/owner/lfc-thor-master-control-panel-0.1.0-dev.15.pyz /verified/android-sdk
+python tests/owner_summary.py /path/to/foundation-dev21 /path/to/staff-dev22.pyz /path/to/reg-dev20.pyz --native
+```
+
+For the latest physical test use the coordinated Foundation R14 signed development cohort. Both native master apps import their own audience-bound private test profile, independently confirm the Pi certificate fingerprint, and enroll using their separate fresh synthetic owner proof. Current typed Server/Application/Database/Updates workspaces and encrypted exact operation recovery remain test-only. Do not install a staged test artifact.
+
 ## Development 0.1.0-dev.1 — Transaction 001
 
 Working local diagnostic control service, independently verified Foundation dev.19 pin (exact source 167ef40e760854ca697d21e002858e77154753a5). No owner operations yet: both protected native apps and managed targets are later transactions. Only actual loopback TLS diagnostics under explicit test configuration; no production listener or real control privilege.
