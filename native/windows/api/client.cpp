@@ -1,4 +1,5 @@
 #include "client.hpp"
+#include "bench_check.hpp"
 #include "update_status.hpp"
 #include "host_sample.hpp"
 #include <chrono>
@@ -8,7 +9,7 @@ namespace lfc::owner {
 namespace {
 [[noreturn]] void deny(){throw std::invalid_argument("Owner scope, response or action denied");}
 std::int64_t now(){return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();}
-std::string lane_name(Lane lane){switch(lane){case Lane::server:return "server";case Lane::application:return "app";case Lane::database:return "db";case Lane::device_admin:return "device-admin";case Lane::promotion:return "promotion";}deny();}
+std::string lane_name(Lane lane){switch(lane){case Lane::server:return "server";case Lane::application:return "app";case Lane::database:return "db";case Lane::device_admin:return "device-admin";case Lane::promotion:return "promotion";case Lane::bench_check:return "bench-check";}deny();}
 void require_id(std::string_view s){if(!uuid(s))deny();}
 std::string string_field(const Json& body,const char* key){return body.as<Object>().at(key).as<std::string>();}
 }
@@ -175,9 +176,49 @@ Json OwnerClient::level0_preview(std::string op,std::string action,std::string t
     try{return preview(device?Lane::device_admin:Lane::promotion,op,target,{{device?"action":"direction",Json{action}}});}
     catch(...){level0_options_.clear();level0_report_.reset();options_until_={};throw;}
 }
+Json OwnerClient::bench_check_review(std::string request){
+    require_id(request);
+    if(!active()||!transport_.bound_level0()||!journal_required_||!journal_ready_||!journal_)deny();
+    const bool same=bench_check_pending()&&pending_->operation==request;
+    if(pending_blocks_new()&&!same)deny();
+    auto value=call("bench-check-review",{{"request_id",Json{request}}});
+    auto r=bench_check::validate(value,scope_,request);
+    if(same&&(r.digest!=pending_->digest||r.actor!=pending_->actor||r.summary!=pending_->summary))deny();
+    if(!same&&r.state!="previewed")deny(); // No unreviewed terminal ID.
+    if(same&&pending_->state=="completed"&&r.state!="completed")deny();
+    const auto clock=now();
+    if(r.state=="previewed"&&(r.expires<=clock||(!same&&(r.expires>expiry_||r.expires>clock+60))))deny();
+    auto state=r.state=="completed"?"completed":(r.state=="unknown"||r.state=="executing"||(same&&(pending_->state=="uncertain"||pending_->state=="unknown")))?"uncertain":"previewed";
+    auto reviewed=Pending{Lane::bench_check,request,"test-bench",r.digest,state,r.actor,r.summary,-1};
+    if(state!=std::string("previewed"))try{journal_->save(reviewed);}catch(...){journal_ready_=false;throw;}
+    pending_=std::move(reviewed);
+    return value;
+}
+Json OwnerClient::bench_check_queue(){
+    if(!active()||!transport_.bound_level0()||!journal_required_||!journal_ready_||!journal_||!bench_check_pending())deny();
+    auto& p=*pending_;
+    if(p.state!="previewed"&&p.state!="uncertain"&&p.state!="unknown"&&p.state!="completed")deny();
+    step_up();
+    if(p.state=="previewed"){
+        // An untouched preview is read-only. Recheck the same exact reviewed
+        // record and deadline before retaining uncertainty or issuing a POST.
+        auto current=bench_check::validate(call("bench-check-review",{{"request_id",Json{p.operation}}}),scope_,p.operation);
+        if(current.state!="previewed"||current.actor!=p.actor||current.digest!=p.digest||current.summary!=p.summary||current.expires<=now())deny();
+    }
+    const bool terminal=p.state=="completed";
+    if(!terminal){p.state="uncertain";try{journal_->save(p);}catch(...){journal_ready_=false;throw;}}
+    auto value=call("bench-check-queue",{{"request_id",Json{p.operation}},{"review_digest",Json{p.digest}}});
+    auto r=bench_check::validate(value,scope_,p.operation);
+    if(r.actor!=p.actor||r.digest!=p.digest||r.summary!=p.summary||(r.state!="completed"&&r.state!="unknown"&&r.state!="executing"))deny();
+    if(terminal){if(r.state!="completed")deny();return value;} // Known completion never downgraded by replay.
+    auto result=p;result.state=r.state=="completed"?"completed":"uncertain";
+    try{journal_->save(result);}catch(...){journal_ready_=false;throw;}
+    p.state=result.state;return value;
+}
 Json OwnerClient::transition(std::string_view command){
     if(!active()||!pending_||!recovery_available())deny();
     auto& p=*pending_;
+    if(p.lane==Lane::bench_check)deny();
     if((p.lane==Lane::device_admin||p.lane==Lane::promotion)&&!transport_.bound_level0())deny();
     if(command=="approve"&&p.state!="previewed"&&p.state!="approval-uncertain")deny();
     if(command=="execute"&&p.state!="approved"&&p.state!="uncertain"&&p.state!="completed"&&p.state!="failed"&&p.state!="unknown")deny();

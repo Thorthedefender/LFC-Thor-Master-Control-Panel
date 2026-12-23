@@ -26,7 +26,7 @@ import lfc.owner.android.api.OwnerOperationJournal;
 
 /** Dedicated owner APK. No browser, staff identity, offline privileged actions or production origin. */
 public final class MainActivity extends Activity {
-    private static final String[] COMMANDS={"List registered targets","Target health/version","Server and test host diagnostics","Server config preview (interval,timeout)","Server start preview","Server stop preview","Server restart preview","Application status","Application update preview (SHA-256)","Database status","Database backup preview","Database restore preview (snapshot UUID)","Database migration preview (snapshot UUID)","Refresh owner session","Ecosystem summary (read-only)","Host updater status (read-only)","Check signed owner update offer","Stage signed test APK (no install)","Create absent test database","Update synthetic fixture","Reset test database (backup)","Delete test database (backup)","Refresh registered and approved device choices","Review exact add/remove device","Refresh separate simulated release targets","Review exact promotion/rollback"};
+    private static final String[] COMMANDS={"List registered targets","Target health/version","Server and test host diagnostics","Server config preview (interval,timeout)","Server start preview","Server stop preview","Server restart preview","Application status","Application update preview (SHA-256)","Database status","Database backup preview","Database restore preview (snapshot UUID)","Database migration preview (snapshot UUID)","Refresh owner session","Ecosystem summary (read-only)","Host updater status (read-only)","Check signed owner update offer","Stage signed test APK (no install)","Create absent test database","Update synthetic fixture","Reset test database (backup)","Delete test database (backup)","Refresh registered and approved device choices","Review exact add/remove device","Refresh separate simulated release targets","Review exact promotion/rollback","Review exact earlier approved-CI bench check"};
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private volatile boolean active;
     private boolean busy,connected,closing,selectingProfile;
@@ -41,7 +41,7 @@ public final class MainActivity extends Activity {
     private int renderedCategory=-1;
     private final java.util.List<Integer> commandIds=new java.util.ArrayList<>();
     private static final String[] CATEGORIES={"Overview","Servers","Applications","Databases","Updates","Bound devices","Simulated production promotion"};
-    private static final int[][] GROUPS={{0,13,14,15},{1,2,3,4,5,6},{1,7,8},{1,9,10,11,12,18,19,20,21},{15,16,17},{22,23},{24,25}};
+    private static final int[][] GROUPS={{0,13,14,15},{1,2,3,4,5,6},{1,7,8},{1,9,10,11,12,18,19,20,21},{15,16,17,26},{22,23},{24,25}};
     private static final String[] KINDS={"","server","application","database","","",""};
     private OwnerClient.PendingView shownPending;
     private boolean recoveryReady;
@@ -145,7 +145,7 @@ public final class MainActivity extends Activity {
     }
     private int group(){int selected=category==null?0:category.getSelectedItemPosition();return selected<0||selected>=GROUPS.length?0:selected;}
     private int selectedCommand(){int row=command==null?-1:command.getSelectedItemPosition();return row>=0&&row<commandIds.size()?commandIds.get(row):-1;}
-    private boolean previewCommand(int choice){return (choice>=4&&choice<=6)||choice==8||(choice>=10&&choice<=12)||(choice>=18&&choice<=21)||choice==23||choice==25;}
+    private boolean previewCommand(int choice){return (choice>=4&&choice<=6)||choice==8||(choice>=10&&choice<=12)||(choice>=18&&choice<=21)||choice==23||choice==25||choice==26;}
     private OwnerPresentation.Target chosenTarget(){Object item=targetPicker==null?null:targetPicker.getSelectedItem();return item instanceof OwnerPresentation.Target?(OwnerPresentation.Target)item:null;}
     private OwnerPresentation.Choice chosenArgument(){Object item=argumentPicker.getSelectedItem();return item instanceof OwnerPresentation.Choice?(OwnerPresentation.Choice)item:null;}
     private void renderWorkspace(){
@@ -197,6 +197,7 @@ public final class MainActivity extends Activity {
         argumentPicker.setEnabled(idle&&connected&&candidateChoice&&candidateReady&&!blocked);
         newOp.setEnabled(idle&&connected&&previewAction&&!blocked&&recoveryReady);
         run.setEnabled(idle&&connected&&(choice<22||(client!=null&&client.boundLevel0()))&&(!targetNeeded||chosenTarget()!=null)&&candidateReady&&(!previewAction||(!blocked&&recoveryReady)));
+        execute.setText(shownPending!=null&&shownPending.lane.equals("bench-check")?"Queue / reconcile exact check":"Execute / reconcile");
         approve.setEnabled(idle&&connected&&recoveryReady&&shownPending!=null&&!preview.isEmpty()&&shownPending.canApprove());
         execute.setEnabled(idle&&connected&&recoveryReady&&shownPending!=null&&!preview.isEmpty()&&shownPending.canExecute());
         revoke.setEnabled(idle&&connected&&!blocked);
@@ -268,6 +269,7 @@ public final class MainActivity extends Activity {
                 case 14:return OwnerPresentation.summary(client.summaryStatus());
                 case 15:return client.updateStatus();case 16:return RuntimeOwnerBench.update(captured,false,null);
                 case 17:return RuntimeOwnerBench.update(captured,true,privateStageRoot());
+                case 26:clearArguments();row=client.benchCheckReview(o);break;
                 case 22:case 24:{clearArguments();String lane=choice==22?"device-admin":"promotion";arguments=client.level0List(lane);argumentTarget=lane;argumentUntil=android.os.SystemClock.elapsedRealtime()+30000;
                     return arguments.isEmpty()?"No eligible bound choices.":"Select the reviewed provider option in the corresponding preview command.\n"+arguments.toString();}
                 case 23:case 25:{String lane=choice==23?"device-admin":"promotion";if(!argumentFresh()||!argumentTarget.equals(lane))throw new IllegalStateException("Level 0 selection expired");clearArguments();row=client.level0Preview(lane,o,a);break;}
@@ -279,9 +281,11 @@ public final class MainActivity extends Activity {
     }
     private void confirm(boolean approval){
         if(busy||!connected||shownPending==null||preview.isEmpty()||!recoveryReady||(approval?!shownPending.canApprove():!shownPending.canExecute())){output.setText("Create or recover an exact typed preview first.");return;}
-        new AlertDialog.Builder(this).setTitle(approval?"Approve exact test operation?":"Execute/reconcile exact approved test operation?")
-            .setMessage(preview).setNegativeButton("Cancel",null).setPositiveButton(approval?"Approve":"Execute",(dialog,which)->work(()->{
-                if(client==null)throw new IllegalStateException();if(approval||client.boundLevel0())client.stepUp();if(!approval)clearArguments();return (approval?client.approve():client.execute()).toString();
+        final boolean wake=shownPending.lane.equals("bench-check");
+        new AlertDialog.Builder(this).setTitle(wake?"Queue / reconcile exact approved-CI test check?":approval?"Approve exact test operation?":"Execute/reconcile exact approved test operation?")
+            .setMessage(preview).setNegativeButton("Cancel",null).setPositiveButton(wake?"Queue / reconcile":approval?"Approve":"Execute",(dialog,which)->work(()->{
+                if(client==null)throw new IllegalStateException();if(!approval&&client.pendingView()!=null&&client.pendingView().lane.equals("bench-check")){clearArguments();return client.benchCheckQueue();}
+                if(approval||client.boundLevel0())client.stepUp();if(!approval)clearArguments();return (approval?client.approve():client.execute()).toString();
             },false)).show();
     }
     private void requestSignout(){

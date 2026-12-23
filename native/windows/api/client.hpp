@@ -8,7 +8,7 @@
 
 namespace lfc::owner {
 struct Scope {std::string org,event,device;};
-enum class Lane {server,application,database,device_admin,promotion};
+enum class Lane {server,application,database,device_admin,promotion,bench_check};
 struct Pending {Lane lane;std::string operation,target,digest,state,actor,summary;std::int64_t before_generation=-1;};
 class OperationJournal {
 public:
@@ -59,12 +59,16 @@ public:
     level0::Listing device_admin_list();
     level0::Listing promotion_list();
     Json level0_preview(std::string op,std::string action,std::string target);
+    Json bench_check_review(std::string request);
+    Json bench_check_queue();
+    bool bench_check_pending()const noexcept{return pending_&&pending_->lane==Lane::bench_check;}
+    std::string pending_operation()const{return pending_?pending_->operation:std::string{};}
     Json approve();
     Json execute();
     bool active()const noexcept;
     bool has_pending()const noexcept{return pending_.has_value();}
-    bool can_approve()const noexcept{return recovery_available()&&pending_&&(pending_->state=="previewed"||pending_->state=="approval-uncertain");}
-    bool can_execute()const noexcept{return recovery_available()&&pending_&&(pending_->state=="approved"||pending_->state=="uncertain"||pending_->state=="completed"||pending_->state=="failed"||pending_->state=="unknown");}
+    bool can_approve()const noexcept{return recovery_available()&&pending_&&!bench_check_pending()&&(pending_->state=="previewed"||pending_->state=="approval-uncertain");}
+    bool can_execute()const noexcept{return recovery_available()&&pending_&&(!bench_check_pending()||transport_.bound_level0())&&((bench_check_pending()&&pending_->state=="previewed")||pending_->state=="approved"||pending_->state=="uncertain"||pending_->state=="completed"||pending_->state=="failed"||pending_->state=="unknown");}
     bool pending_blocks_new()const noexcept{return !recovery_available()||(pending_&&(pending_->state=="approved"||pending_->state=="uncertain"||pending_->state=="approval-uncertain"||pending_->state=="unknown"));}
 };
 bool uuid(std::string_view);

@@ -2,6 +2,7 @@
 #include "../native/windows/api/client.hpp"
 #include "../native/windows/api/operation_journal.hpp"
 #include "windows_level0_selection.hpp"
+#include "windows_bench_check.hpp"
 #include <openssl/evp.h>
 #include <openssl/x509.h>
 #include <array>
@@ -52,6 +53,7 @@ public:
     void save(const Pending& p)override{raw_=encode_record(p,scope_,"synthetic");}
 };
 int main(int argc,char**argv){
+    windows_bench_check_test::run();
     if(argc!=2&&argc!=3){return 2;}
     test_level0::run();
     std::string root=argv[1],proof=read(root+"/proof.txt"),raw=read(root+"/profile.json");
@@ -64,6 +66,20 @@ int main(int argc,char**argv){
     OwnerClient client(transport,{profile.org,profile.event,profile.device},proof);
     client.enroll();client.open();assert(client.status().as<Object>().at("state").as<std::string>()=="verified");
     assert(client.targets().as<Object>().at("targets").as<Array>().size()==3);
+    if(argc==3&&std::string(argv[2])=="bench-check"){
+        std::string op="44444444-4444-4444-8444-444444444444";bool denied=false;
+        try{client.bench_check_review(op);}catch(...){denied=true;}assert(denied);
+        Journal journal({profile.org,profile.event,profile.device});client.attach_recovery(&journal);
+        auto review=client.bench_check_review(op);assert(review.as<Object>().at("state").as<std::string>()=="previewed"&&!client.can_approve()&&client.can_execute());
+        assert(client.bench_check_queue().as<Object>().at("state").as<std::string>()=="unknown"&&journal.read()->state=="uncertain");
+        client.sign_out();OwnerClient recovered(transport,{profile.org,profile.event,profile.device},proof);
+        recovered.enroll();recovered.open();recovered.attach_recovery(&journal);assert(recovered.pending_operation()==op&&recovered.pending_blocks_new());
+        auto result=recovered.bench_check_queue();assert(result.as<Object>().at("state").as<std::string>()=="completed");
+        assert(result.as<Object>().at("receipt").as<Object>().at("status").as<std::string>()=="queued");
+        assert(journal.read()->state=="completed"&&!recovered.pending_blocks_new());
+        assert(recovered.bench_check_queue().as<Object>().at("state").as<std::string>()=="completed");
+        recovered.sign_out();std::cout<<"Actual bound C++ TLS bench-check review, unknown receipt, exact journal recovery and terminal replay passed.\n";return 0;
+    }
     Journal journal({profile.org,profile.event,profile.device});client.attach_recovery(&journal);
     auto choices=client.device_admin_list();assert(choices.options.size()==1&&choices.options[0].action=="add");
     auto target=choices.options[0].target;
