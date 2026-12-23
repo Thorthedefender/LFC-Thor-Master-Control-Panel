@@ -3,15 +3,23 @@ from base64 import b64encode,b64decode
 import re
 from lfc_foundation.security import SecretValue
 from lfc_foundation.values import decode_canonical
+from .bound_bench_check import ROUTE as WAKE_ROUTE, SCOPES as WAKE_SCOPES
 
 STATUS_ROUTE=re.compile(r"/owner/v1/(windows|android)/orgs/([a-f0-9-]{36})/events/([a-f0-9-]{36})/devices/([a-f0-9-]{36})/(enroll|session-open|session-status|session-close|update-status)")
 
 def require_bound_token(login,peer,token,path):
     target=STATUS_ROUTE.fullmatch(path)
-    if target is None:raise ValueError("Registered login status-only scope.")
+    if target is None:
+        target=WAKE_ROUTE.fullmatch(path)
+        if target is None:raise ValueError("Registered login restricted scope.")
+        login.require_wake()
     client,org,event,device,command=target.groups()
     if (org,event)!=(login.org,login.event):raise ValueError("Registered login scope denied.")
     login.authorize_token(client,device,peer,token)
+    if command in WAKE_SCOPES:
+        principal=login.sessions.validators[client].authenticate(token)
+        if WAKE_SCOPES[command] not in principal.scopes:
+            raise ValueError("Registered wake scope denied.")
     return client,command
 
 

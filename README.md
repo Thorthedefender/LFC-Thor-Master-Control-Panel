@@ -251,3 +251,5 @@ Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual 
 **015.24 — exact Staff36/Reg30 owner summary:** [Evidence](docs/transactions/015.24-STAFF36_REG30_OWNER_SUMMARY.md). Owner31 minimized aggregate and registered status contracts verified; native clients and signed host remain independently pinned.
 
 **015.25 — exact Owner31 native pins:** [Evidence](docs/transactions/015.25-EXACT_OWNER31_NATIVE_PINS.md). All four unchanged native/portable binaries rebuilt; registered owner status login remains read-only. No physical acceptance.
+
+**015.26 — optional registered TEST bench check:** [Evidence and local review options](docs/transactions/015.26-REGISTERED_TEST_BENCH_CHECK.md). Owner32 keeps default status-only access and adds an explicitly reviewed separate private wake lane with fresh owner MFA, exact P-256 request, pinned config/CA, scope-bound single-writer ledger and same-ID queue receipt. No CI dispatch, activation or general management. Current native clients and signed host remain independently pinned pending separate revalidation.

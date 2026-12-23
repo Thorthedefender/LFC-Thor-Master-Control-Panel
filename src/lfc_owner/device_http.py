@@ -40,6 +40,10 @@ class BoundOwnerServer(HTTPServer):
             raise ValueError("Only explicit local ULA test bind and approved ULA peers are permitted.")
         if login is not None and (type(login) is not RegisteredOwnerLogin or login.sessions is not provider.provider.sessions or login.devices!=provider.inventory):
             raise ValueError("Exact registered-login identity and inventory required.")
+        if login is not None and ((login.wake_actions is None)!=(provider.bench_check is None)
+                or login.wake_actions is not None and provider.bench_check.actions is not login.wake_actions
+                or provider.level0 is not None):
+            raise ValueError("Exact registered wake capability required.")
         self.login=login
         self.provider,self.bind=provider,str(ip)
         self._context=tls.context()

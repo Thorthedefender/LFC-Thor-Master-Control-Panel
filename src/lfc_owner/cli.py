@@ -32,6 +32,11 @@ def main():
     parser.add_argument("--registered-event")
     parser.add_argument("--confirm-new-registered-test",action="store_true")
     parser.add_argument("--registered-public-output",type=Path)
+    parser.add_argument("--registered-status-config-sha256")
+    parser.add_argument("--registered-wake-config",type=Path)
+    parser.add_argument("--registered-wake-config-sha256")
+    parser.add_argument("--registered-wake-ca-sha256")
+    parser.add_argument("--registered-wake-ledger",type=Path)
     parser.add_argument("command", choices=("doctor", "serve", "owner-fixture", "owner-device-fixture","owner-registered-provision","owner-registered-status","owner-registered-export"))
     args = parser.parse_args()
     device_options=(args.test_device_inventory,args.test_device_bind_ipv6,args.test_device_tls_cert,args.test_device_tls_key)
@@ -41,6 +46,10 @@ def main():
     export_mode=args.command=="owner-registered-export"
     registered_options=(args.registered_profile_root,args.registered_profile_sha256,args.registered_tls_cert_sha256,
                         args.registered_inventory,args.registered_org,args.registered_event,args.confirm_new_registered_test)
+    wake_options=(args.registered_status_config_sha256,args.registered_wake_config,args.registered_wake_config_sha256,
+                  args.registered_wake_ca_sha256,args.registered_wake_ledger)
+    if any(wake_options) and (not registered_mode or not all(wake_options)):
+        parser.error("Registered wake requires all five independent local review options.")
     if export_mode:
         if (not all(registered_options[:3]) or any(registered_options[3:]) or args.registered_public_output is None or
             args.test_device_inventory is not None or not args.test_device_bind_ipv6 or args.test_device_tls_cert is None or
