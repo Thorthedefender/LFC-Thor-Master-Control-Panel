@@ -104,19 +104,35 @@ int main(int argc,char** argv){
         auto diagnostics=client.server_diagnostics_display(server);if(diagnostics.find("OS-visible test host resources")==std::string::npos||diagnostics.find("Load average (1/5/15 min")==std::string::npos)throw std::runtime_error("Host sample unavailable");client.server_config(server,200,2000);
         client.step_up();client.server_preview("11111111-1111-4111-8111-111111111111",server,"restart");
         state(client.approve(),"approved");auto result=client.execute();state(result,"completed");if(encode_json(result)!=encode_json(client.execute()))throw std::runtime_error("Replay mismatch");
-        auto info=client.application_status(app);auto candidates=presentation::candidates(info);if(candidates.size()!=2)throw std::runtime_error("Candidate count");
+        auto info=client.application_status(app);auto view=presentation::application(info);auto candidates=view.choices;
+        if(candidates.size()!=2||view.text.find("Worker health: running")==std::string::npos||view.text.find("CURRENT VERIFIED ARTIFACT")==std::string::npos)throw std::runtime_error("Typed application status");
+        auto malformed=info;std::get<Object>(malformed.value)["health"]=Json{std::string("unknown")};bool bad_report=false;
+        try{presentation::application(malformed);}catch(...){bad_report=true;}if(!bad_report)throw std::runtime_error("Malformed app report accepted");
+        malformed=info;std::get<Object>(malformed.value)["health"]=Json{std::string("stopped")};
+        if(!presentation::application(malformed).choices.empty())throw std::runtime_error("Stopped application exposed update choices");
+        malformed=info;auto& candidates_bad=std::get<Array>(std::get<Object>(malformed.value).at("candidates").value);candidates_bad.push_back(candidates_bad.front());bad_report=false;
+        try{presentation::application(malformed);}catch(...){bad_report=true;}if(!bad_report)throw std::runtime_error("Duplicate candidate accepted");
         const auto& releases=info.as<Object>().at("candidates").as<Array>();
         std::string good,bad;
         for(auto& r:releases){if(field(r,"version")=="0.2.0-test")good=field(r,"sha256");if(field(r,"version")=="0.3.0-test")bad=field(r,"sha256");}
         client.application_preview("22222222-2222-4222-8222-222222222222",app,good);state(client.approve(),"approved");state(client.execute(),"completed");
         client.application_preview("33333333-3333-4333-8333-333333333333",app,bad);state(client.approve(),"approved");state(client.execute(),"failed");
-        client.database_status(db);
+        auto recovered_app=presentation::application(client.application_status(app));
+        if(recovered_app.text.find("0.2.0-test")==std::string::npos||recovered_app.text.find("Worker health: running")==std::string::npos)throw std::runtime_error("Application rollback view mismatch");
+        auto db_initial=presentation::database(client.database_status(db));
+        if(db_initial.text.find("Schema version: 1")==std::string::npos||db_initial.text.find("Integrity: verified")==std::string::npos||!db_initial.choices.empty())throw std::runtime_error("Initial DB view invalid");
         const std::string backup="44444444-4444-4444-8444-444444444444";
         client.database_preview(backup,db,"backup",{});state(client.approve(),"approved");state(client.execute(),"completed");
-        auto backups=presentation::backups(client.database_status(db));if(backups.size()!=1||backups.front().id!=backup)throw std::runtime_error("Backup choice mismatch");
+        auto db_status=client.database_status(db);auto db_view=presentation::database(db_status);auto backups=db_view.choices;
+        if(backups.size()!=1||backups.front().id!=backup||db_view.text.find("Latest backup:")==std::string::npos||db_view.text.find("Ciphertext SHA-256:")==std::string::npos)throw std::runtime_error("Backup choice mismatch");
+        malformed=db_status;auto& bad_backup=std::get<Object>(std::get<Array>(std::get<Object>(malformed.value).at("backups").value).front().value);
+        bad_backup["created_at"]=Json{std::string("2026-02-30T01:00:00.000Z")};bad_report=false;try{presentation::database(malformed);}catch(...){bad_report=true;}if(!bad_report)throw std::runtime_error("Invalid backup timestamp accepted");
+        malformed=db_status;std::get<Object>(malformed.value)["fixture"]=Json{false};bad_report=false;try{presentation::database(malformed);}catch(...){bad_report=true;}if(!bad_report)throw std::runtime_error("Nonfixture DB report accepted");
         client.database_preview("55555555-5555-4555-8555-555555555555",db,"restore",backup);state(client.approve(),"approved");state(client.execute(),"completed");
         client.database_preview("66666666-6666-4666-8666-666666666666",db,"migrate",backup);state(client.approve(),"approved");state(client.execute(),"completed");
+        auto migrated=presentation::database(client.database_status(db));
+        if(migrated.text.find("Schema version: 2")==std::string::npos||migrated.text.find("Isolated restores: 1")==std::string::npos||migrated.text.find("No further registered migration")==std::string::npos)throw std::runtime_error("Migrated database view mismatch");
         client.sign_out();if(client.active())throw std::runtime_error("Signout failed");
-        std::cout<<"Native-owner Windows portable TLS workflow passed\n";return 0;
+        std::cout<<"Native-owner Windows portable TLS workflow and strict application/database views passed\n";return 0;
     }catch(const std::exception&){std::cerr<<"Owner test workflow denied or unavailable\n";return 2;}
 }

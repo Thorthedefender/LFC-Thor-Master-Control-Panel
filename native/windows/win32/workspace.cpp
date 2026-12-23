@@ -13,6 +13,7 @@
 #include "update_win_store.hpp"
 #include <memory>
 #include <thread>
+#include <chrono>
 #include <functional>
 #include <stdexcept>
 #include <array>
@@ -36,11 +37,12 @@ struct Workspace {
     HWND window=nullptr;HINSTANCE instance=nullptr;std::array<HWND,23> controls{};
     std::unique_ptr<Transport> transport;std::shared_ptr<bench::BenchTls> bench_session;std::unique_ptr<OwnerClient> owner;std::unique_ptr<OperationJournal> recovery;Scope connected_scope;
     std::vector<presentation::Target> targets;std::vector<std::string> rendered_ids;bool expired_displayed=false;
-    std::vector<presentation::Choice> arguments;std::string argument_target,argument_kind;
+    std::vector<presentation::Choice> arguments;std::string argument_target,argument_kind;std::chrono::steady_clock::time_point argument_until{};
     std::vector<int> command_ids;
     std::thread worker;bool busy=false,closing=false;std::wstring pending_display;
     bool profile_active(){return !bench_session||bench_session->active(bench::wall_seconds(),bench::monotonic_millis());}
-    void clear_arguments(){arguments.clear();argument_kind.clear();argument_target.clear();}
+    bool argument_fresh()const{return std::chrono::steady_clock::now()<argument_until;}
+    void clear_arguments(){arguments.clear();argument_kind.clear();argument_target.clear();argument_until={};}
     void load_targets(const Json& result){targets=presentation::targets(result);clear_arguments();}
     int category(){return static_cast<int>(SendMessageW(get(Category),CB_GETCURSEL,0,0));}
     int command(){
@@ -76,14 +78,14 @@ struct Workspace {
     }
     bool choice_needed(){int id=command();return id==8||id==11||id==12;}
     std::string selected_argument(){
-        if(!choice_needed()||argument_target!=selected_target()||argument_kind!=(command()==8?"application":"database"))return {};
+        if(!choice_needed()||!argument_fresh()||argument_target!=selected_target()||argument_kind!=(command()==8?"application":"database"))return {};
         auto row=SendMessageW(get(Choice),CB_GETCURSEL,0,0);
         return row>=0&&static_cast<std::size_t>(row)<arguments.size()?arguments[static_cast<std::size_t>(row)].id:std::string{};
     }
     void render_arguments(){
         auto prior=selected_argument();SendMessageW(get(Choice),CB_RESETCONTENT,0,0);
         bool pick=choice_needed();ShowWindow(get(Choice),pick?SW_SHOW:SW_HIDE);ShowWindow(get(Argument),command()==3?SW_SHOW:SW_HIDE);
-        if(pick&&argument_target==selected_target()&&argument_kind==(command()==8?"application":"database")){
+        if(pick&&argument_fresh()&&argument_target==selected_target()&&argument_kind==(command()==8?"application":"database")){
             std::size_t selection=0;for(std::size_t i=0;i<arguments.size();++i){
                 auto label=widen(arguments[i].label);if(arguments[i].id==prior)selection=i;
                 SendMessageW(get(Choice),CB_ADDSTRING,0,reinterpret_cast<LPARAM>(label.c_str()));
@@ -126,8 +128,8 @@ struct Workspace {
         for(Id id:{Connect,Run,Approve,Execute,SignOut,Revoke,Forget,Origin,Org,Event,Device,Proof,Target,Operation,Argument,Command,Remember,Load,Import,NewOp,Category,Choice})EnableWindow(get(id),!busy);
         if(bench_session){for(Id id:{Origin,Org,Event,Device,Remember,Load,Forget})EnableWindow(get(id),FALSE);}
         if(!busy){
-            EnableWindow(get(Run),owner!=nullptr);
-            if(choice_needed())EnableWindow(get(Choice),owner!=nullptr);
+            EnableWindow(get(Run),owner&&owner->active()&&(!choice_needed()||!selected_argument().empty()));
+            if(choice_needed())EnableWindow(get(Choice),owner&&owner->active()&&argument_fresh()&&!arguments.empty());
             EnableWindow(get(Approve),owner&&owner->can_approve()&&!pending_display.empty());
             EnableWindow(get(Execute),owner&&owner->can_execute()&&!pending_display.empty());
             EnableWindow(get(Revoke),owner!=nullptr);
@@ -228,9 +230,11 @@ struct Workspace {
                 std::size_t a=0,b=0;auto first=arg.substr(0,comma),second=arg.substr(comma+1);auto interval=std::stoll(first,&a),timeout=std::stoll(second,&b);
                 if(a!=first.size()||b!=second.size())throw std::invalid_argument("Malformed config");value=owner->server_config(target,interval,timeout);break;}
             case 4:case 5:case 6:value=owner->server_preview(op,target,selection==4?"start":selection==5?"stop":"restart");break;
-            case 7:clear_arguments();value=owner->application_status(target);arguments=presentation::candidates(value);argument_target=target;argument_kind="application";break;case 8:value=owner->application_preview(op,target,arg);break;
-            case 9:clear_arguments();value=owner->database_status(target);arguments=presentation::backups(value);argument_target=target;argument_kind="database";break;case 10:value=owner->database_preview(op,target,"backup",{});break;
-            case 11:case 12:value=owner->database_preview(op,target,selection==11?"restore":"migrate",arg);break;
+            case 7:{clear_arguments();auto view=presentation::application(owner->application_status(target));arguments=std::move(view.choices);argument_target=target;argument_kind="application";argument_until=std::chrono::steady_clock::now()+std::chrono::seconds(30);return widen(view.text);}
+            case 8:if(!argument_fresh())throw std::runtime_error("Current candidate selection expired");clear_arguments();value=owner->application_preview(op,target,arg);break;
+            case 9:{clear_arguments();auto view=presentation::database(owner->database_status(target));arguments=std::move(view.choices);argument_target=target;argument_kind="database";argument_until=std::chrono::steady_clock::now()+std::chrono::seconds(30);return widen(view.text);}
+            case 10:clear_arguments();value=owner->database_preview(op,target,"backup",{});break;
+            case 11:case 12:if(!argument_fresh())throw std::runtime_error("Current backup selection expired");clear_arguments();value=owner->database_preview(op,target,selection==11?"restore":"migrate",arg);break;
             case 13:value=owner->status();break;case 14:return widen(presentation::summary(owner->summary_status()));case 15:return widen(owner->update_status());case 16:return widen(check_update(false));case 17:return widen(check_update(true));default:throw std::invalid_argument("Select typed command");
             }auto rendered=widen(encode_json(value));if(is_preview){pending_display=widen(owner->pending_summary());return pending_display;}return rendered;});
     }
@@ -242,7 +246,9 @@ LRESULT CALLBACK window_proc(HWND hwnd,UINT message,WPARAM wparam,LPARAM lparam)
         if(!w)return DefWindowProcW(hwnd,message,wparam,lparam);
         switch(message){
         case WM_CREATE:w->layout();SetTimer(hwnd,1,500,nullptr);return 0;
-        case WM_TIMER:if(!w->busy&&w->bench_session&&!w->profile_active()&&!w->expired_displayed){w->expired_displayed=true;w->pending_display.clear();w->owner.reset();w->recovery.reset();w->transport.reset();w->targets.clear();w->clear_arguments();w->render_targets();w->render_arguments();SetWindowTextW(w->get(Proof),L"");w->buttons();w->show(L"Signed owner test profile expired. Import a fresh profile.");}return 0;
+        case WM_TIMER:if(!w->busy&&w->bench_session&&!w->profile_active()&&!w->expired_displayed){w->expired_displayed=true;w->pending_display.clear();w->owner.reset();w->recovery.reset();w->transport.reset();w->targets.clear();w->clear_arguments();w->render_targets();w->render_arguments();SetWindowTextW(w->get(Proof),L"");w->buttons();w->show(L"Signed owner test profile expired. Import a fresh profile.");}
+            else if(!w->busy&&w->owner&&!w->owner->active()){w->pending_display.clear();w->owner.reset();w->recovery.reset();w->transport.reset();w->targets.clear();w->clear_arguments();w->render_targets();w->render_arguments();w->buttons();w->show(L"Owner session expired. Reconnect with a fresh proof and reconcile any retained exact operation.");}
+            else if(!w->busy&&!w->argument_target.empty()&&!w->argument_fresh()){w->clear_arguments();w->render_arguments();w->buttons();w->show(L"Owning resource report expired. Refresh status before selecting a candidate or backup.");}return 0;
         case WM_COMMAND:
             if(HIWORD(wparam)==BN_CLICKED)w->do_command(static_cast<Id>(LOWORD(wparam)));
             else if(!w->busy&&HIWORD(wparam)==CBN_SELCHANGE){

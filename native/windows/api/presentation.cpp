@@ -35,24 +35,8 @@ std::vector<Target> filter(const std::vector<Target>& source,std::string_view ki
     for(const auto& row:source)if(kind=="all"||row.kind==kind)out.push_back(row);
     return out;
 }
-std::vector<Choice> candidates(const Json& data){
-    std::vector<Choice> out;std::set<std::string> seen;
-    for(const auto& value:rows(data,"candidates",32)){
-        const auto& row=object(value);auto sha=text(row,"sha256",64),version=text(row,"version",64);
-        if(!hash256(sha)||!seen.insert(sha).second)deny();
-        out.push_back({sha,version+" / "+sha.substr(0,12)});
-    }
-    return out;
-}
-std::vector<Choice> backups(const Json& data){
-    std::vector<Choice> out;std::set<std::string> seen;
-    for(const auto& value:rows(data,"backups",32)){
-        const auto& row=object(value);auto id=text(row,"snapshot_id",36),digest=text(row,"sha256",64);
-        if(!uuid(id)||!hash256(digest)||!seen.insert(id).second)deny();
-        out.push_back({id,"Schema "+count(row,"schema_version")+" / "+text(row,"created_at",40)+" / "+id.substr(0,8)});
-    }
-    return out;
-}
+std::vector<Choice> candidates(const Json& data){return application(data).choices;}
+std::vector<Choice> backups(const Json& data){return database(data).choices;}
 std::string summary(const Json& value){
     const auto& root=object(value);auto overall=text(root,"status",24);
     if(overall!="ready"&&overall!="partial"&&overall!="unavailable")deny();

@@ -21,6 +21,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import lfc.owner.android.api.OwnerClient;
 import lfc.owner.android.api.OwnerPresentation;
+import lfc.owner.android.api.OwnerResources;
 import lfc.owner.android.api.OwnerOperationJournal;
 
 /** Dedicated owner APK. No browser, staff identity, offline privileged actions or production origin. */
@@ -34,6 +35,7 @@ public final class MainActivity extends Activity {
     private volatile java.util.List<OwnerPresentation.Target> choices=java.util.Collections.emptyList();
     private volatile java.util.List<OwnerPresentation.Choice> arguments=java.util.Collections.emptyList();
     private volatile String argumentTarget="";
+    private volatile long argumentUntil;
     private java.util.List<OwnerPresentation.Target> renderedChoices=null;
     private java.util.List<OwnerPresentation.Choice> renderedArguments=null;
     private int renderedCategory=-1;
@@ -84,12 +86,12 @@ public final class MainActivity extends Activity {
         targetPicker.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){
             public void onItemSelected(android.widget.AdapterView<?> p,View v,int position,long id){
                 Object item=p.getItemAtPosition(position);String next=item instanceof OwnerPresentation.Target?((OwnerPresentation.Target)item).id:"";
-                target.setText(next);if(!next.equals(argumentTarget)){arguments=java.util.Collections.emptyList();argumentTarget="";renderArguments();}
+                target.setText(next);if(!next.equals(argumentTarget)){clearArguments();renderArguments();}
                 controls();
             }
-            public void onNothingSelected(android.widget.AdapterView<?> p){target.setText("");controls();}
+            public void onNothingSelected(android.widget.AdapterView<?> p){target.setText("");clearArguments();renderArguments();controls();}
         });
-        refreshTargets.setOnClickListener(v->work(()->{if(client==null)throw new IllegalStateException();choices=OwnerPresentation.targets(client.targets());return targetList(choices);},false));
+        refreshTargets.setOnClickListener(v->work(()->{if(client==null)throw new IllegalStateException();clearArguments();choices=OwnerPresentation.targets(client.targets());return targetList(choices);},false));
         newOp=button("Create new operation UUID");newOp.setOnClickListener(v->{
             if(shownPending!=null&&shownPending.blocksNew()){output.setText("Reconcile the exact pending operation first.");return;}
             op.setText(UUID.randomUUID().toString());preview="";controls();
@@ -130,6 +132,7 @@ public final class MainActivity extends Activity {
     private final Runnable expiryCheck=new Runnable(){public void run(){
         if(!active)return;
         if(connected&&!busy&&(client==null||!client.active())){leave();finish();return;}
+        if(!busy&&!argumentTarget.isEmpty()&&!argumentFresh()){clearArguments();renderArguments();controls();output.setText("Owning resource report expired. Refresh status before selecting a candidate or backup.");}
         expiryWatch.postDelayed(this,1000);
     }};
     private static String targetList(java.util.List<OwnerPresentation.Target> items){
@@ -147,7 +150,7 @@ public final class MainActivity extends Activity {
         if(category==null||command==null||targetPicker==null)return;
         int group=group();boolean changed=group!=renderedCategory;
         if(changed){
-            renderedCategory=group;commandIds.clear();java.util.List<String> labels=new java.util.ArrayList<>();
+            clearArguments();renderedCategory=group;commandIds.clear();java.util.List<String> labels=new java.util.ArrayList<>();
             for(int id:GROUPS[group]){commandIds.add(id);labels.add(COMMANDS[id]);}
             ArrayAdapter<String> a=new ArrayAdapter<>(this,android.R.layout.simple_spinner_item,labels);a.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);command.setAdapter(a);
         }
@@ -160,6 +163,8 @@ public final class MainActivity extends Activity {
         }
         renderArguments();
     }
+    private boolean argumentFresh(){return android.os.SystemClock.elapsedRealtime()<argumentUntil;}
+    private void clearArguments(){arguments=java.util.Collections.emptyList();argumentTarget="";argumentUntil=0;}
     private void renderArguments(){
         if(argumentPicker==null||arguments==renderedArguments)return;
         renderedArguments=arguments;
@@ -186,7 +191,7 @@ public final class MainActivity extends Activity {
         for(View v:new View[]{category,command,refreshTargets,signout})v.setEnabled(idle&&connected);
         targetPicker.setEnabled(idle&&connected&&targetNeeded&&chosenTarget()!=null);target.setEnabled(false);op.setEnabled(false);
         arg.setEnabled(idle&&connected&&choice==3);
-        boolean candidateReady=!candidateChoice||(chosenArgument()!=null&&chosenTarget()!=null&&chosenTarget().id.equals(argumentTarget));
+        boolean candidateReady=!candidateChoice||(argumentFresh()&&chosenArgument()!=null&&chosenTarget()!=null&&chosenTarget().id.equals(argumentTarget));
         argumentPicker.setEnabled(idle&&connected&&candidateChoice&&candidateReady&&!blocked);
         newOp.setEnabled(idle&&connected&&previewAction&&!blocked&&recoveryReady);
         run.setEnabled(idle&&connected&&(!targetNeeded||chosenTarget()!=null)&&candidateReady&&(!previewAction||(!blocked&&recoveryReady)));
@@ -205,7 +210,7 @@ public final class MainActivity extends Activity {
                 shownPending=client==null?null:client.pendingView();recoveryReady=client!=null&&client.recoveryAvailable();
                 if(shownPending!=null){preview=shownPending.summary+"\nRecorded state: "+shownPending.state;if(op.getText().length()==0||shownPending.blocksNew()||"previewed".equals(shownPending.state))op.setText(shownPending.operation);}
                 else preview="";
-                if(ok)renderWorkspace();output.setText(answer+(shownPending!=null?"\n\nRecorded exact operation:\n"+preview:""));
+                if(ok)renderWorkspace();else renderArguments();output.setText(answer+(shownPending!=null?"\n\nRecorded exact operation:\n"+preview:""));
                 controls();if(scroll!=null)scroll.post(()->{if(active)scroll.smoothScrollTo(0,output.getTop());});});
         });
     }
@@ -247,15 +252,15 @@ public final class MainActivity extends Activity {
         work(()->{
             if(client==null)throw new IllegalStateException();Map<String,Object> row;
             switch(choice){
-                case 0:choices=OwnerPresentation.targets(client.targets());return targetList(choices);
+                case 0:clearArguments();choices=OwnerPresentation.targets(client.targets());return targetList(choices);
                 case 1:row=client.targetStatus(t);break;case 2:return client.serverDiagnosticsDisplay(t);
                 case 3:String[] parts=a.split(",",-1);if(parts.length!=2)throw new IllegalArgumentException();row=client.serverConfig(t,Long.parseLong(parts[0]),Long.parseLong(parts[1]));break;
                 case 4:case 5:case 6:row=client.serverPreview(o,t,choice==4?"start":choice==5?"stop":"restart");break;
-                case 7:row=client.applicationStatus(t);arguments=OwnerPresentation.candidates(row);argumentTarget=t;break;
-                case 8:row=client.applicationPreview(o,t,a);break;
-                case 9:row=client.databaseStatus(t);arguments=OwnerPresentation.backups(row);argumentTarget=t;break;
-                case 10:row=client.databasePreview(o,t,"backup",null);break;
-                case 11:case 12:row=client.databasePreview(o,t,choice==11?"restore":"migrate",a);break;
+                case 7:{clearArguments();OwnerResources.View view=OwnerResources.application(client.applicationStatus(t));arguments=view.choices;argumentTarget=t;argumentUntil=android.os.SystemClock.elapsedRealtime()+30000;return view.text;}
+                case 8:if(!argumentFresh()||!argumentTarget.equals(t))throw new IllegalStateException("Candidate selection expired");clearArguments();row=client.applicationPreview(o,t,a);break;
+                case 9:{clearArguments();OwnerResources.View view=OwnerResources.database(client.databaseStatus(t));arguments=view.choices;argumentTarget=t;argumentUntil=android.os.SystemClock.elapsedRealtime()+30000;return view.text;}
+                case 10:clearArguments();row=client.databasePreview(o,t,"backup",null);break;
+                case 11:case 12:if(!argumentFresh()||!argumentTarget.equals(t))throw new IllegalStateException("Backup selection expired");clearArguments();row=client.databasePreview(o,t,choice==11?"restore":"migrate",a);break;
                 case 13:row=client.status();break;
                 case 14:return OwnerPresentation.summary(client.summaryStatus());
                 case 15:return client.updateStatus();case 16:return RuntimeOwnerBench.update(captured,false,null);
@@ -269,7 +274,7 @@ public final class MainActivity extends Activity {
         if(busy||!connected||shownPending==null||preview.isEmpty()||!recoveryReady||(approval?!shownPending.canApprove():!shownPending.canExecute())){output.setText("Create or recover an exact typed preview first.");return;}
         new AlertDialog.Builder(this).setTitle(approval?"Approve exact test operation?":"Execute/reconcile exact approved test operation?")
             .setMessage(preview).setNegativeButton("Cancel",null).setPositiveButton(approval?"Approve":"Execute",(dialog,which)->work(()->{
-                if(client==null)throw new IllegalStateException();if(approval)client.stepUp();return (approval?client.approve():client.execute()).toString();
+                if(client==null)throw new IllegalStateException();if(approval)client.stepUp();else clearArguments();return (approval?client.approve():client.execute()).toString();
             },false)).show();
     }
     private void requestSignout(){
@@ -280,7 +285,7 @@ public final class MainActivity extends Activity {
         }else disconnect(false);
     }
     private void disconnect(boolean revocation){
-        proof.setText("");preview="";connected=false;choices=java.util.Collections.emptyList();arguments=java.util.Collections.emptyList();argumentTarget="";shownPending=null;renderWorkspace();
+        proof.setText("");preview="";connected=false;choices=java.util.Collections.emptyList();clearArguments();shownPending=null;renderWorkspace();
         work(()->{
             boolean confirmed=client!=null&&client.close(revocation);client=null;
             if(revocation)vault().forget();
