@@ -9,7 +9,7 @@ from lfc_foundation.identity.owner_device import OwnerDevice
 from .sessions import CLIENTS
 
 
-def load_inventory(path,provider,metadata):
+def load_inventory(path,provider,metadata,*,candidates=False):
     path=Path(path).absolute()
     parent=path.parent.lstat()
     if not stat.S_ISDIR(parent.st_mode) or parent.st_uid!=os.geteuid() or parent.st_mode&0o022:
@@ -26,7 +26,7 @@ def load_inventory(path,provider,metadata):
     data=decode_body(raw)
     if type(data) is not dict or set(data)!={"schema_version","devices"} or type(data["schema_version"]) is not int or data["schema_version"]!=1:
         raise ValueError("Invalid local owner inventory schema.")
-    if type(data["devices"]) is not list or not 2<=len(data["devices"])<=32:
+    if type(data["devices"]) is not list or not (1 if candidates else 2)<=len(data["devices"])<=32:
         raise ValueError("Approved synthetic device inventory required.")
     devices=[]
     for row in data["devices"]:
