@@ -82,6 +82,66 @@ def main(candidate):
             try:bound.challenge(peers[win],proofs[win],path(win,"session-open",event_id=new_id()),b"{}")
             except IdentityError:pass
             else:raise AssertionError("Cross-event challenge accepted")
+            # Separate local, exact-signed device administration commands: no remote HTTP route.
+            from lfc_owner.identity.device_admin import DeviceAdministration
+            newcomer=ec.generate_private_key(ec.SECP256R1());new_device=new_id();new_peer="fd12::12"
+            candidates=root/"candidate.json";candidates.write_text(json.dumps({"schema_version":1,"devices":[{
+                "client":win,"device_id":new_device,"ipv6":new_peer,"spki_b64":b64encode(newcomer.public_key().public_bytes(
+                    serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)).decode("ascii")}]}));candidates.chmod(0o600)
+            admin=DeviceAdministration(bound,root,load_inventory(candidates,provider,metadata,candidates=True))
+            def local(command,body,*,name=win,signature_key=None):
+                secret=ws if name==win else asess
+                raw=encode_canonical({"session":secret,**body})
+                c=admin.challenge(peers[name],proofs[name],name,devices[name],command,raw)
+                sig=(signature_key or private[name]).sign(c.message,ec.ECDSA(hashes.SHA256()))
+                return admin.invoke(peers[name],proofs[name],name,devices[name],command,raw,c.challenge_id,sig)
+            def denied(fn):
+                try:fn()
+                except (IdentityError,ValueError):pass
+                else:raise AssertionError("Unauthorized administration")
+            try:
+                assert local("list",{})["candidates"][0]["device_id"]==new_device
+                assert not bound.allows_peer(new_peer)
+                denied(lambda:local("list",{},signature_key=private[android]))
+                denied(lambda:local("preview",{"operation_id":new_id(),"target_id":new_id(),"action":"add"}))
+                p=local("preview",{"operation_id":new_id(),"target_id":new_device,"action":"add"})
+                request={"operation_id":p["operation_id"],"digest":p["digest"]}
+                stale=local("preview",{"operation_id":new_id(),"target_id":new_device,"action":"add"})
+                stale_request={"operation_id":stale["operation_id"],"digest":stale["digest"]}
+                local("approve",stale_request)
+                denied(lambda:local("execute",request))
+                denied(lambda:local("approve",request,name=android))
+                assert local("approve",request)["state"]=="approved"
+                result=local("execute",request)
+                assert result["state"]=="completed" and local("execute",request)==result
+                assert local("execute",stale_request)["state"]=="failed"
+                raw=encode_canonical({"session":ws});c=admin.challenge(peers[win],proofs[win],win,devices[win],"list",raw)
+                sig=private[win].sign(c.message,ec.ECDSA(hashes.SHA256()))
+                assert admin.invoke(peers[win],proofs[win],win,devices[win],"list",raw,c.challenge_id,sig)["generation"]==1
+                denied(lambda:admin.invoke(peers[win],proofs[win],win,devices[win],"list",raw,c.challenge_id,sig))
+                assert bound.allows_peer(new_peer)
+                route=path(win,"enroll",device=new_device);raw=encode_canonical({})
+                c=bound.challenge(new_peer,proofs[win],route,raw)
+                assert bound.invoke(new_peer,proofs[win],route,raw,c.challenge_id,newcomer.sign(c.message,ec.ECDSA(hashes.SHA256())))[0]==200
+                route=path(win,"session-open",device=new_device);c=bound.challenge(new_peer,proofs[win],route,raw)
+                opened=bound.invoke(new_peer,proofs[win],route,raw,c.challenge_id,newcomer.sign(c.message,ec.ECDSA(hashes.SHA256())))
+                assert opened[0]==200
+                denied(lambda:local("preview",{"operation_id":new_id(),"target_id":devices[android],"action":"remove"}))
+                p=local("preview",{"operation_id":new_id(),"target_id":new_device,"action":"remove"})
+                request={"operation_id":p["operation_id"],"digest":p["digest"]}
+                local("approve",request)
+                assert local("execute",request)["state"]=="completed"
+                assert not bound.allows_peer(new_peer) and all(s.device!=new_device for s in provider.sessions.sessions.values())
+                denied(lambda:bound.challenge(new_peer,proofs[win],route,raw))
+                denied(lambda:local("preview",{"operation_id":new_id(),"target_id":new_device,"action":"add"}))
+                assert admin.db.execute("SELECT count(*) FROM audit WHERE state='completed'").fetchone()[0]==2
+                assert not local("list",{})["reconciliation_required"]
+                # Simulate interrupted fixture audit: no more mutations or reuse of old operator state.
+                admin._transition(stale["operation_id"],"unknown")
+                assert local("list",{})["reconciliation_required"]
+                denied(lambda:local("preview",{"operation_id":new_id(),"target_id":new_device,"action":"add"}))
+            finally:admin.close()
+            denied(lambda:DeviceAdministration(bound,root,()))
             assert call(win,"revoke",{"session":ws})==(200,{"state":"revoked"})
             assert not bound.allows_peer(peers[win])
             try:bound.challenge(peers[win],proofs[win],path(win,"enroll"),b"{}")

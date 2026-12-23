@@ -27,7 +27,7 @@ class BoundOwnerProvider:
                 raise ValueError("Unique approved owner device and key required.")
             device_ids.add(row.device_id);key_ids.add(row.fingerprint)
             by[next(c for c,a in CLIENTS.items() if row.audience==a)].append(row)
-        self.provider=provider
+        self.provider=provider;self.config=config;self.inventory={row.device_id:row for row in inventory}
         self.gates={client:OwnerDeviceGate(config,provider.sessions.validators[client],rows)
                     for client,rows in by.items()}
         self.proof=OwnerRequestProof(self.gates)
@@ -45,17 +45,23 @@ class BoundOwnerProvider:
         return request,client,device,command
 
     def challenge(self,peer,token,path,raw):
-        self._scope(path,raw)
-        return self.proof.challenge(peer,token,path,raw)
+        with self._peer_lock:
+            self._scope(path,raw)
+            return self.proof.challenge(peer,token,path,raw)
 
     def invoke(self,peer,token,path,raw,challenge_id,signature):
+        with self._peer_lock:return self._invoke(peer,token,path,raw,challenge_id,signature)
+
+    def _invoke(self,peer,token,path,raw,challenge_id,signature):
         try:
             _,client,device,command=self._scope(path,raw)
             exact=self.proof.authorize(peer,token,path,raw,challenge_id,signature)
             status,result=self.provider.invoke(exact.request.path,token,decode_canonical(exact.request.body))
             if command=="revoke" and status==200 and result=={"state":"revoked"}:
                 self.gates[client].revoke(device)
-                with self._peer_lock:self._peers.pop(device,None)
+                with self._peer_lock:
+                    self._peers.pop(device,None)
+                    self.inventory.pop(device,None)
             return status,result
         except (IdentityError,ValueError):
             return 403,{"code":"DEVICE_PROOF_DENIED"}
