@@ -31,25 +31,33 @@ def main():
     parser.add_argument("--registered-org")
     parser.add_argument("--registered-event")
     parser.add_argument("--confirm-new-registered-test",action="store_true")
-    parser.add_argument("command", choices=("doctor", "serve", "owner-fixture", "owner-device-fixture","owner-registered-provision","owner-registered-status"))
+    parser.add_argument("--registered-public-output",type=Path)
+    parser.add_argument("command", choices=("doctor", "serve", "owner-fixture", "owner-device-fixture","owner-registered-provision","owner-registered-status","owner-registered-export"))
     args = parser.parse_args()
     device_options=(args.test_device_inventory,args.test_device_bind_ipv6,args.test_device_tls_cert,args.test_device_tls_key)
     device_mode=args.command=="owner-device-fixture"
     registered_mode=args.command=="owner-registered-status"
     provision_mode=args.command=="owner-registered-provision"
+    export_mode=args.command=="owner-registered-export"
     registered_options=(args.registered_profile_root,args.registered_profile_sha256,args.registered_tls_cert_sha256,
                         args.registered_inventory,args.registered_org,args.registered_event,args.confirm_new_registered_test)
-    if registered_mode:
+    if export_mode:
+        if (not all(registered_options[:3]) or any(registered_options[3:]) or args.registered_public_output is None or
+            args.test_device_inventory is not None or not args.test_device_bind_ipv6 or args.test_device_tls_cert is None or
+            args.test_device_tls_key is not None or args.port<=0 or any((args.test_tls_cert,args.test_tls_key,
+               args.test_update_status_config,args.test_summary_config,args.test_proof_directory))):
+            parser.error("Explicit approved public registered TEST profile, TLS pin, ULA, port and new output required.")
+    elif registered_mode:
         if (args.test_device_inventory is not None or not all(device_options[1:]) or
             not all(registered_options[:3]) or any(registered_options[3:]) or args.test_update_status_config is None or
-            any((args.test_tls_cert,args.test_tls_key,args.test_summary_config,args.test_proof_directory)) or args.port<=0):
+            any((args.test_tls_cert,args.test_tls_key,args.test_summary_config,args.test_proof_directory)) or args.port<=0 or args.registered_public_output is not None):
             parser.error("Explicit registered TEST profile, ULA, fixed port, certificate pin and status gateway required.")
     elif provision_mode:
         if (any(device_options) or not args.registered_profile_root or not all(registered_options[3:]) or
             any(registered_options[1:3]) or any((args.test_tls_cert,args.test_tls_key,args.test_summary_config,
-                                                 args.test_update_status_config,args.test_proof_directory)) or args.port!=0):
+                                                 args.test_update_status_config,args.test_proof_directory)) or args.port!=0 or args.registered_public_output is not None):
             parser.error("Explicit new local TEST profile and approved device inventory required.")
-    elif ((device_mode and not all(device_options)) or (not device_mode and any(device_options)) or any(registered_options)):
+    elif ((device_mode and not all(device_options)) or (not device_mode and any(device_options)) or any(registered_options) or args.registered_public_output is not None):
         parser.error("Device fixture requires explicit local inventory, IPv6 bind and separate TLS certificate/key.")
     if not 0 <= args.port <= 65535:
         parser.error("Port outside local range.")
@@ -60,9 +68,9 @@ def main():
             from .runtime import OwnerRuntime
             from .http_server import LocalServer
             config = load_config(args.config)
-            if provision_mode or registered_mode:
-                from .identity.registered_operator import provision,serve
-                return provision(args,config) if provision_mode else serve(args,config)
+            if provision_mode or registered_mode or export_mode:
+                from .identity.registered_operator import provision,serve,export
+                return provision(args,config) if provision_mode else export(args,config) if export_mode else serve(args,config)
             runtime = OwnerRuntime(config)
             try:
                 if not runtime.start()["ready"]:

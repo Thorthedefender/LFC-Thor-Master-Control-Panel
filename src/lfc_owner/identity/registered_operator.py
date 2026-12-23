@@ -2,6 +2,7 @@
 from base64 import b32encode,b64decode,b64encode
 from getpass import getpass
 from hashlib import sha256
+from importlib.resources import files
 from ipaddress import IPv6Address
 from pathlib import Path
 from secrets import token_bytes
@@ -13,9 +14,10 @@ from cryptography.hazmat.primitives.serialization import Encoding
 from lfc_foundation.identity.owner_device import OwnerDevice
 from lfc_foundation.release.artifacts import read_artifact
 from lfc_foundation.security import SecretValue,TlsServerPolicy
-from lfc_foundation.values import decode_canonical,new_id,parse_id
+from lfc_foundation.values import decode_canonical,encode_canonical,new_id,parse_id
+from lfc_foundation.ecosystem.engine import write_new,sync_dir
 from .sessions import CLIENTS
-from .registered_login import initialize,RegisteredOwnerLogin,ULA,read_private,need
+from .registered_login import initialize,RegisteredOwnerLogin,ULA,read_private,need,read_registered_profile,private_root
 from .provider import OwnerIdentityProvider
 from .bound_provider import BoundOwnerProvider
 from ..device_http import BoundOwnerServer
@@ -56,20 +58,56 @@ def provision(args,config):
     return 0
 
 
-def serve(args,config):
-    need(config.profile=="test" and args.port>0 and IPv6Address(args.test_device_bind_ipv6) in ULA)
-    cert_path=args.test_device_tls_cert.absolute();key_path=args.test_device_tls_key.absolute()
+def _approved_certificate(cert_path,bind,expected):
+    cert_path=Path(cert_path).absolute()
+    need(IPv6Address(bind) in ULA and str(IPv6Address(bind))==bind)
     try:
         raw=read_artifact(cert_path.parent,cert_path.name,16384)
         need(re.fullmatch(rb"-----BEGIN CERTIFICATE-----\r?\n[A-Za-z0-9+/=\r\n]+-----END CERTIFICATE-----\r?\n?",raw) is not None)
         cert=x509.load_pem_x509_certificate(raw)
         san=cert.extensions.get_extension_for_class(x509.SubjectAlternativeName).value
-        need(list(san)==[x509.IPAddress(IPv6Address(args.test_device_bind_ipv6))] and
+        need(list(san)==[x509.IPAddress(IPv6Address(bind))] and
              cert.extensions.get_extension_for_class(x509.BasicConstraints).value.ca and
              cert.subject==cert.issuer and cert.not_valid_before_utc<=datetime.now(timezone.utc)<cert.not_valid_after_utc and
-             sha256(cert.public_bytes(Encoding.DER)).hexdigest()==args.registered_tls_cert_sha256)
+             sha256(cert.public_bytes(Encoding.DER)).hexdigest()==expected)
         cert.verify_directly_issued_by(cert)
     except Exception:raise ValueError("Registered TEST TLS certificate denied.") from None
+    return cert.public_bytes(Encoding.DER)
+
+
+def export(args,config):
+    """Public trust records only; never read private seed, password or DB."""
+    need(config.profile=="test" and 0<args.port<=65535)
+    bind=args.test_device_bind_ipv6;der=_approved_certificate(args.test_device_tls_cert,bind,args.registered_tls_cert_sha256)
+    root,value,devices=read_registered_profile(args.registered_profile_root,args.registered_profile_sha256)
+    contract=json.loads(files("lfc_owner.identity").joinpath("owner-registered-profile-v1.json").read_text())
+    need(contract=={"schema_version":1,"profile":"registered-owner-test-device",
+        "public_fields":["schema_version","profile","client","origin","org","event","device","approved_ipv6","ca_b64","ca_sha256","spki_sha256","registered_profile_sha256"],
+        "clients":["windows","android"],"private_key_exported":False,"bearer_exported":False,
+        "independent_pins_required":["ca_sha256","registered_profile_sha256"],"changed_identity_requires_local_review":True,"production_authorized":False})
+    output=Path(args.registered_public_output).absolute()
+    need(output!=root and root not in output.parents and output not in root.parents)
+    output=private_root(output,new=True)
+    for row in devices:
+        client=next(name for name,audience in CLIENTS.items() if audience==row.audience)
+        record={"schema_version":1,"profile":"registered-owner-test-device","client":client,
+                "origin":f"https://[{bind}]:{args.port}","org":value["org"],"event":value["event"],
+                "device":row.device_id,"approved_ipv6":row.ipv6,"ca_b64":b64encode(der).decode("ascii"),
+                "ca_sha256":args.registered_tls_cert_sha256,"spki_sha256":row.fingerprint,
+                "registered_profile_sha256":args.registered_profile_sha256}
+        need(set(record)==set(contract["public_fields"]))
+        write_new(output/f"owner-{client}-{row.device_id}.json",encode_canonical(record))
+    sync_dir(output);sync_dir(output.parent)
+    print(json.dumps({"profile":"test","status":"public-registered-profiles-exported","records":len(devices),
+                      "registered_profile_sha256":args.registered_profile_sha256,
+                      "certificate_sha256":args.registered_tls_cert_sha256,"production_authorized":False},sort_keys=True))
+    return 0
+
+
+def serve(args,config):
+    need(config.profile=="test" and args.port>0 and IPv6Address(args.test_device_bind_ipv6) in ULA)
+    cert_path=args.test_device_tls_cert.absolute();key_path=args.test_device_tls_key.absolute()
+    _approved_certificate(cert_path,args.test_device_bind_ipv6,args.registered_tls_cert_sha256)
     policy=TlsServerPolicy(cert_path,key_path)
     login=RegisteredOwnerLogin.reopen(config,args.registered_profile_root,args.registered_profile_sha256)
     try:
