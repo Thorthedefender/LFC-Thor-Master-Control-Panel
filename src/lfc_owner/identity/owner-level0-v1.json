@@ -66,5 +66,14 @@
   },
   "operations_enabled": false,
   "profile": "test",
+  "promotion_listing_fields": [
+    "candidate",
+    "compatible",
+    "installed",
+    "promote_eligible",
+    "rollback",
+    "rollback_eligible",
+    "target"
+  ],
   "schema_version": 1
 }

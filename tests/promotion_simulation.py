@@ -53,6 +53,7 @@ def run(candidate,baseline_release,baseline_key,new_release,new_key):
                 initial=snapshot()
                 assert set(initial)==set(TARGETS)
                 assert initial["main-server"]["promote_eligible"] and not initial["website"]["promote_eligible"]
+                assert all(v["rollback"]==v["installed"] and v["rollback"]!=v["candidate"] for v in initial.values())
                 denied(lambda:preview("all"));denied(lambda:preview("website"))
                 main=preview("main-server")
                 assert set(main["plan"]["affected_other_targets"])=={"website","staff-windows","ordinary-android"}
@@ -74,7 +75,8 @@ def run(candidate,baseline_release,baseline_key,new_release,new_key):
                 android=preview("ordinary-android",client="android");approve(android,"android")
                 assert execute(android,"android")["state"]=="completed"
                 current=snapshot();assert all(v["compatible"] and not v["promote_eligible"] for v in current.values())
-                rollback=preview("main-server","rollback");approve(rollback);assert execute(rollback)["state"]=="completed"
+                assert all(v["rollback"]==initial[t]["installed"] and v["rollback"]!=v["installed"] for t,v in current.items())
+                rollback=preview("main-server","rollback");assert rollback["plan"]["selected"]==current["main-server"]["rollback"];approve(rollback);assert execute(rollback)["state"]=="completed"
                 restored=snapshot()
                 assert restored["main-server"]["installed"]==initial["main-server"]["installed"]
                 assert all(restored[k]["installed"]==current[k]["installed"] for k in ("website","staff-windows","ordinary-android"))

@@ -81,7 +81,7 @@ class PromotionActions(OperationLedger):
                 def eligible(direction):
                     try:self._plan(vector,target,direction,selected=(self.next if direction=="promote" else self.initial)[target]);return True
                     except OwnerDenied:return False
-                result.append({"target":target,"installed":vector[target],"candidate":self.next[target],
+                result.append({"target":target,"installed":vector[target],"candidate":self.next[target],"rollback":self.initial[target],
                     "compatible":target not in broken,"promote_eligible":eligible("promote"),"rollback_eligible":eligible("rollback")})
             return {"simulation_only":True,"production_install_allowed":False,"targets":result}
 
