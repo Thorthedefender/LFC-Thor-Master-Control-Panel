@@ -1,0 +1,27 @@
+{
+  "version": "1.0.0",
+  "profile": "test",
+  "issuer": "https://owner-registered.synthetic.invalid",
+  "realm": "owner",
+  "client_audiences": {
+    "windows": "lfc-owner-windows-api",
+    "android": "lfc-owner-android-api"
+  },
+  "route": "/owner-login/v1/{client}/devices/{device_id}/{command}",
+  "challenge": {
+    "fields": [],
+    "response": ["challenge_id", "message_b64"],
+    "expires_seconds": 60,
+    "domain": "LFC-REGISTERED-OWNER-LOGIN-V1"
+  },
+  "complete": {
+    "fields": ["challenge_id", "signature_b64", "password", "otp"],
+    "response": ["client", "access_token", "expires_at", "realm"],
+    "access_seconds": 300
+  },
+  "scopes": ["owner.status.read", "owner.device.enroll", "owner.update.read"],
+  "mfa": {"acr": "urn:lfc:test:registered-owner-password-totp", "totp_digits": 6, "totp_period_seconds": 30},
+  "persistent_bearer": false,
+  "remote_device_enrollment": false,
+  "production_authorized": false
+}

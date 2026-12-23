@@ -12,6 +12,8 @@ from lfc_foundation.identity import IdentityError
 from lfc_foundation.security import TlsServerPolicy
 from lfc_foundation.values import decode_canonical
 from .identity.bound_provider import BoundOwnerProvider
+from .identity.registered_login import RegisteredOwnerLogin
+from .identity.registered_login_http import dispatch as registered_login, require_bound_token
 
 ULA=IPv6Network("fc00::/7")
 
@@ -28,7 +30,7 @@ def _base64(value,limit):
 class BoundOwnerServer(HTTPServer):
     """Explicit ULA test bind or ::1 denial-test bind; no internet exposure."""
     address_family=AF_INET6
-    def __init__(self,config,bind,port,tls,provider):
+    def __init__(self,config,bind,port,tls,provider,*,login=None):
         if (type(config) is not Config or config.profile!="test" or type(provider) is not BoundOwnerProvider
                 or type(tls) is not TlsServerPolicy or tls.minimum_version!="1.3"
                 or type(port) is not int or not 0<=port<=65535 or type(bind) is not str or "%" in bind):
@@ -36,6 +38,9 @@ class BoundOwnerServer(HTTPServer):
         ip=IPv6Address(bind)
         if ip!=IPv6Address("::1") and (ip not in ULA or any(IPv6Address(peer) not in ULA for peer in provider.registered_peers)):
             raise ValueError("Only explicit local ULA test bind and approved ULA peers are permitted.")
+        if login is not None and (type(login) is not RegisteredOwnerLogin or login.sessions is not provider.provider.sessions or login.devices!=provider.inventory):
+            raise ValueError("Exact registered-login identity and inventory required.")
+        self.login=login
         self.provider,self.bind=provider,str(ip)
         self._context=tls.context()
         self._challenges=[]
@@ -87,7 +92,7 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(raw)
         self.close_connection=True
 
-    def _request(self,limit):
+    def _request(self,limit,*,preproof=False):
         if (self.headers.get_all("Host")!=[self.server.authority]
                 or self.headers.get_all("Content-Type")!=["application/json"]
                 or any(self.headers.get(h) is not None for h in
@@ -95,15 +100,23 @@ class Handler(BaseHTTPRequestHandler):
             raise ValueError("Request denied.")
         auth=self.headers.get_all("Authorization") or []
         sizes=self.headers.get_all("Content-Length") or []
-        if len(auth)!=1 or not auth[0].startswith("Bearer ") or len(sizes)!=1 or not sizes[0].isdigit() or not 0<int(sizes[0])<=limit:
+        if ((bool(auth) if preproof else len(auth)!=1 or not auth[0].startswith("Bearer "))
+                or len(sizes)!=1 or not sizes[0].isdigit() or not 0<int(sizes[0])<=limit):
             raise ValueError("Request denied.")
         length=int(sizes[0]);raw=self.rfile.read(length)
         if len(raw)!=length:raise ValueError("Request denied.")
-        return auth[0][7:],raw
+        return (None if preproof else auth[0][7:]),raw
 
     def do_POST(self):
         peer=str(IPv6Address(self.client_address[0]))
         try:
+            if self.path.startswith("/owner-login/v1/"):
+                if self.server.login is None or any(self.headers.get(h) is not None for h in ("X-LFC-Challenge-ID","X-LFC-Signature")):
+                    raise ValueError("Registered login denied.")
+                _,raw=self._request(4096,preproof=True)
+                if not self.server.allow_challenge():return self._json(429,{"code":"RATE_LIMIT"})
+                status,result=registered_login(self.server.login,peer,self.path,raw)
+                return self._json(status,result)
             if self.path=="/owner-device/v1/challenge":
                 token,raw=self._request(15000)
                 if self.headers.get("X-LFC-Challenge-ID") is not None or self.headers.get("X-LFC-Signature") is not None:
@@ -113,6 +126,7 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Invalid envelope.")
                 if not self.server.allow_challenge():
                     return self._json(429,{"code":"RATE_LIMIT"})
+                if self.server.login is not None:require_bound_token(self.server.login,peer,token,data["path"])
                 challenge=self.server.provider.challenge(peer,token,data["path"],_base64(data["body_b64"],8192))
                 return self._json(200,{"challenge_id":challenge.challenge_id,
                                       "message_b64":b64encode(challenge.message).decode("ascii")})
@@ -121,10 +135,14 @@ class Handler(BaseHTTPRequestHandler):
             signatures=self.headers.get_all("X-LFC-Signature") or []
             if len(challenges)!=1 or len(signatures)!=1:
                 raise ValueError("Device proof required.")
+            bound=require_bound_token(self.server.login,peer,token,self.path) if self.server.login is not None else None
             status,result=self.server.provider.invoke(peer,token,self.path,raw,challenges[0],_base64(signatures[0],80))
+            if bound is not None and bound[1]=="session-close" and status==200:self.server.login.revoke_token(bound[0],token)
             return self._json(status,result)
         except (IdentityError,ValueError,Base64Error,TimeoutError):
             return self._json(403,{"code":"DEVICE_PROOF_DENIED"})
+        except Exception:
+            return self._json(503,{"code":"UNAVAILABLE"})
 
     def send_error(self,code,message=None,explain=None):
         self._json(code,{"code":"REQUEST_DENIED"})
