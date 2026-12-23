@@ -9,11 +9,11 @@
     "capability": "staff.owner-summary.read"
   },
   "LFC-Reg-System": {
-    "version": "0.1.0-dev.28",
-    "source_commit": "e47d3e0905ccf917f53dae55f57cf8b366fdb7d7",
-    "artifact_sha256": "9889b0d6a5a38534efb9277ffdb67d6366622800af11f4e3d1e0474bbf209a19",
+    "version": "0.1.0-dev.29",
+    "source_commit": "6771ad9254c4bdbdea282c6d0bc57b2262145670",
+    "artifact_sha256": "0338c008f6fcc720689b48dadba6f0eff520b5a3f670444166d26088144e4205",
     "contract": "reg-summary-v1.json",
-    "contract_sha256": "462ebdbabb973672e238d0b16cf397f4f3107869361c622fab72a32d00f0ed41",
+    "contract_sha256": "1041cfd99dd9a155038a61e17a4eedfe9f8b9bad88a0e346461a9cdbeec70f06",
     "audience": "lfc-reg-owner-summary-api",
     "capability": "reg.owner-summary.read"
   }
