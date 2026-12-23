@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.27 (exact Foundation65 / Staff33 / Reg28, existing registered-device Level 0 bench-check review/queue, device administration, independent promotion simulation and disposable database lifecycle). Native Windows dev.19 and Master Android dev.17 retain prior immutable Owner26/Foundation62 test pins until reviewed compatible native alignment; owner proof scope unchanged. Historical R14 clients remain separate. No live privileged access or production connections.
+**Development status:** Owner service dev.28 (exact Foundation65 / Staff33 / Reg29, existing registered-device Level 0 bench-check review/queue, device administration, independent promotion simulation and disposable database lifecycle). Native Windows dev.19 and Master Android dev.17 retain reviewed Owner27/Foundation65 service pins until the separate Owner28 native alignment; owner proof scope unchanged. Historical R14 clients remain separate. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -235,3 +235,5 @@ Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual 
 **015.16 — exact Round 3 pairing cohort runtime:** Foundation65, Staff33 and Reg28 verified summary pins with unchanged minimized contract fields/owner API and registered-device authority. Actual packaged summary, owner Level 0 synthetic promotion and device actions, database/worker rollback and bound request/bench-check tests passed. [Evidence](docs/transactions/015.16-ROUND3_PAIRING_RUNTIME.md). Native pin alignment follows as separate verification.
 
 **015.17 — exact Owner27 native pins:** [Evidence](docs/transactions/015.17-EXACT_OWNER27_NATIVE_PINS.md). Native Windows19/Android17 metadata now matches reviewed Owner27; all four native/portable builds remain byte-identical. No new owner authority or physical approval.
+
+**015.18 — exact Reg29 owner summary alignment:** [Evidence](docs/transactions/015.18-REG29_OWNER_SUMMARY_RUNTIME.md). Foundation65/Staff33 retained, exact Reg29 minimized aggregate and owning scopes verified actual TLS; service dev28 reproducible. Ordinary account data never enters Master. Existing native pin alignment and physical acceptance follow; no Actions or deployment.
