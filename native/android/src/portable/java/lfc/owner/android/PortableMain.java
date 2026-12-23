@@ -75,16 +75,36 @@ public final class PortableMain {
             Map<String,Object> list=client.targets();if(lfc.owner.android.api.OwnerPresentation.targets(list).size()!=3)throw new IllegalStateException("Target display unavailable");String server=target(list,"server"),app=target(list,"application"),db=target(list,"database");
             client.targetStatus(server);String diagnostic=client.serverDiagnosticsDisplay(server);if(!diagnostic.contains("OS-visible test host resources")||!diagnostic.contains("Load average (1/5/15 min"))throw new IllegalStateException("Host sample unavailable");client.serverConfig(server,200,2000);
             client.stepUp();client.serverPreview(op(),server,"restart");state(client.approve(),"approved");Map<String,Object> receipt=client.execute();state(receipt,"completed");if(!receipt.equals(client.execute()))throw new IllegalStateException();
-            Map<String,Object> info=client.applicationStatus(app);if(lfc.owner.android.api.OwnerPresentation.candidates(info).size()!=2)throw new IllegalStateException("Candidate display unavailable");String good=null,bad=null;
+            Map<String,Object> info=client.applicationStatus(app);lfc.owner.android.api.OwnerResources.View appView=lfc.owner.android.api.OwnerResources.application(info);
+            if(appView.choices.size()!=2||!appView.text.contains("Worker health: running")||!appView.text.contains("CURRENT VERIFIED ARTIFACT"))throw new IllegalStateException("Candidate display unavailable");
+            Map<String,Object> malformed=new java.util.LinkedHashMap<>(info);malformed.put("health","unknown");
+            try{lfc.owner.android.api.OwnerResources.application(malformed);throw new IllegalStateException("Malformed app accepted");}catch(IllegalArgumentException expected){}
+            malformed.put("health","stopped");if(!lfc.owner.android.api.OwnerResources.application(malformed).choices.isEmpty())throw new IllegalStateException("Stopped worker exposed update choices");
+            List<Object> duplicate=new java.util.ArrayList<>((List<?>)info.get("candidates"));duplicate.add(duplicate.get(0));
+            malformed=new java.util.LinkedHashMap<>(info);malformed.put("candidates",duplicate);
+            try{lfc.owner.android.api.OwnerResources.application(malformed);throw new IllegalStateException("Duplicate candidate accepted");}catch(IllegalArgumentException expected){}
+            String good=null,bad=null;
             for(Object o:(List<?>)info.get("candidates")){Map<String,Object> release=row(o);if("0.2.0-test".equals(release.get("version")))good=(String)release.get("sha256");if("0.3.0-test".equals(release.get("version")))bad=(String)release.get("sha256");}
             client.applicationPreview(op(),app,good);state(client.approve(),"approved");state(client.execute(),"completed");
             client.applicationPreview(op(),app,bad);state(client.approve(),"approved");state(client.execute(),"failed");
-            client.databaseStatus(db);String backup=op();client.databasePreview(backup,db,"backup",null);state(client.approve(),"approved");state(client.execute(),"completed");
-            if(lfc.owner.android.api.OwnerPresentation.backups(client.databaseStatus(db)).size()!=1)throw new IllegalStateException("Backup display unavailable");
+            lfc.owner.android.api.OwnerResources.View recoveredApp=lfc.owner.android.api.OwnerResources.application(client.applicationStatus(app));
+            if(!recoveredApp.text.contains("0.2.0-test")||!recoveredApp.text.contains("Worker health: running"))throw new IllegalStateException("Rollback status unavailable");
+            lfc.owner.android.api.OwnerResources.View initialDb=lfc.owner.android.api.OwnerResources.database(client.databaseStatus(db));
+            if(!initialDb.text.contains("Schema version: 1")||!initialDb.text.contains("Integrity: verified")||!initialDb.choices.isEmpty())throw new IllegalStateException("Initial DB status unavailable");
+            String backup=op();client.databasePreview(backup,db,"backup",null);state(client.approve(),"approved");state(client.execute(),"completed");
+            Map<String,Object> dbStatus=client.databaseStatus(db);lfc.owner.android.api.OwnerResources.View dbView=lfc.owner.android.api.OwnerResources.database(dbStatus);
+            if(dbView.choices.size()!=1||!backup.equals(dbView.choices.get(0).id)||!dbView.text.contains("Latest backup:")||!dbView.text.contains("Ciphertext SHA-256:"))throw new IllegalStateException("Backup display unavailable");
+            Map<String,Object> badBackup=new java.util.LinkedHashMap<>(row(((List<?>)dbStatus.get("backups")).get(0)));badBackup.put("created_at","2026-02-30T01:00:00.000Z");
+            malformed=new java.util.LinkedHashMap<>(dbStatus);malformed.put("backups",java.util.Collections.singletonList(badBackup));
+            try{lfc.owner.android.api.OwnerResources.database(malformed);throw new IllegalStateException("Bad backup timestamp accepted");}catch(IllegalArgumentException expected){}
+            malformed=new java.util.LinkedHashMap<>(dbStatus);malformed.put("fixture",Boolean.FALSE);
+            try{lfc.owner.android.api.OwnerResources.database(malformed);throw new IllegalStateException("Nonfixture DB report accepted");}catch(IllegalArgumentException expected){}
             client.databasePreview(op(),db,"restore",backup);state(client.approve(),"approved");state(client.execute(),"completed");
             client.databasePreview(op(),db,"migrate",backup);state(client.approve(),"approved");state(client.execute(),"completed");
+            lfc.owner.android.api.OwnerResources.View migrated=lfc.owner.android.api.OwnerResources.database(client.databaseStatus(db));
+            if(!migrated.text.contains("Schema version: 2")||!migrated.text.contains("Isolated restores: 1")||!migrated.text.contains("No further registered migration"))throw new IllegalStateException("Migrated DB status unavailable");
             if(!client.close(false)||client.active())throw new IllegalStateException("Signout failed");
-            System.out.println("Owner Android portable TLS workflow passed");
+            System.out.println("Owner Android portable TLS workflow and strict application/database views passed");
         }catch(Exception e){System.err.println("Owner test workflow denied or unavailable");System.exit(2);}
     }
 }

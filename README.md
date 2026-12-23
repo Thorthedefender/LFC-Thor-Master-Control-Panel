@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.15, Windows dev.12 and Android dev.10 private synthetic clients; cross-provider summaries, generation-bound controls and protected local test-proof renewal. No live privileged access or production connections.
+**Development status:** Owner service dev.15, Windows dev.13 and Android dev.11 private synthetic clients; cross-provider summaries, generation-bound controls and protected local test-proof renewal. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -136,3 +136,5 @@ Exact owner service dev.9 and native dev.3 included in Foundation's signed local
 **013.13 — exact Staff22 owner summary compatibility:** owner service dev.15 advances the Staff aggregate version and artifact pin; Reg20 and host diagnostics contract unchanged. Actual packaged Staff22/Reg20 scoped summaries and outage/partial response without stale data. [013.13 evidence](docs/transactions/013.13-STAFF22_SUMMARY_COMPATIBILITY.md).
 
 **013.14 — exact owner15 native compatibility:** Windows12 and Android10 retain identical native binaries while exact service build pins advance to owner15 and Staff22/Reg20 aggregate. Actual independent portable ready/partial summary and native unsigned rebuild byte equality. [013.14 evidence](docs/transactions/013.14-NATIVE_OWNER15_PIN.md).
+
+**013.15 — readable typed application and database status, Windows13 / Android11:** actual owner-selected registered synthetic app status (worker health, current verified release, configuration/interval, generation, exact candidate hashes) and database status (SQLite schema and integrity, size, encrypted backup metadata/freshness, isolated restore count). Strict exact report validation, bounded choices disabled when unhealthy or expired, 30s candidate/backup selection, refresh before a new preview. Provider-local scope, step-up, stable exact approval/execution and protected operation recovery remain authoritative. Existing owner15 service and host diagnostics unchanged. [013.15 evidence](docs/transactions/013.15-NATIVE_RESOURCE_STATUS.md).

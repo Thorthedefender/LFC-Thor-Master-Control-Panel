@@ -32,24 +32,8 @@ public final class OwnerPresentation {
     public static List<Target> filter(List<Target> source,String kind){
         List<Target> out=new ArrayList<>();for(Target row:source)if(row.kind.equals(kind))out.add(row);return Collections.unmodifiableList(out);
     }
-    public static List<Choice> candidates(Map<?,?> data){
-        List<Choice> result=new ArrayList<>();Set<String> seen=new HashSet<>();
-        for(Map<?,?> row:rows(data,"candidates",32)){
-            String hash=text(row,"sha256",64),version=text(row,"version",64);
-            if(!hash.matches("[a-f0-9]{64}")||!seen.add(hash))throw denied();
-            result.add(new Choice(hash,version+" • "+hash.substring(0,12)));
-        }
-        return Collections.unmodifiableList(result);
-    }
-    public static List<Choice> backups(Map<?,?> data){
-        List<Choice> result=new ArrayList<>();Set<String> seen=new HashSet<>();
-        for(Map<?,?> row:rows(data,"backups",32)){
-            String id=OwnerTransport.id(text(row,"snapshot_id",36));
-            if(!seen.add(id))throw denied();
-            result.add(new Choice(id,"Schema "+number(row,"schema_version")+" • "+text(row,"created_at",40)+" • "+id.substring(0,8)));
-        }
-        return Collections.unmodifiableList(result);
-    }
+    public static List<Choice> candidates(Map<?,?> data){return OwnerResources.application(data).choices;}
+    public static List<Choice> backups(Map<?,?> data){return OwnerResources.database(data).choices;}
     public static String summary(Map<?,?> row){
         String overall=text(row,"status",24);if(!overall.matches("ready|partial|unavailable"))throw denied();
         Map<?,?> providers=object(row.get("providers"));Map<?,?> staff=object(providers.get("LFC-Staff-System")),reg=object(providers.get("LFC-Reg-System"));
