@@ -63,7 +63,7 @@ std::string decode64(std::string_view input,std::size_t limit){
     if(raw.empty()||raw.size()>limit||encode64(raw)!=input)deny();
     return raw;
 }
-bool BoundProfile::active()const noexcept{auto now=std::time(nullptr);return now>=issued&&now<expires&&std::chrono::steady_clock::now()<deadline;}
+bool BoundProfile::active()const noexcept{if(registered())return true;auto now=std::time(nullptr);return now>=issued&&now<expires&&std::chrono::steady_clock::now()<deadline;}
 BoundProfile parse_bound_profile(std::string_view raw,std::string_view independent,const lfc::owner_device::Sha256& hash,bool loopback){
     if(raw.empty()||raw.size()>32768||!hex64(independent)||!hash)deny();
     auto data=parse_json(raw).as<Object>();
@@ -78,14 +78,34 @@ BoundProfile parse_bound_profile(std::string_view raw,std::string_view independe
     p.deadline=std::chrono::steady_clock::now()+std::chrono::seconds(p.expires-now);
     return p;
 }
+BoundProfile parse_registered_profile(std::string_view raw,std::string_view independent_ca,std::string_view independent_profile,const lfc::owner_device::Sha256& hash){
+    if(raw.empty()||raw.size()>32768||!hex64(independent_ca)||!hex64(independent_profile)||!hash)deny();
+    auto data=parse_json(raw).as<Object>();
+    auto text=[&](const char* field){return data.at(field).as<std::string>();};
+    if(data.size()!=12||data.at("schema_version").as<std::int64_t>()!=1||
+       text("profile")!="registered-owner-test-device"||text("client")!="windows")deny();
+    BoundProfile p{};p.origin=text("origin");p.org=text("org");p.event=text("event");p.device=text("device");p.peer=text("approved_ipv6");
+    p.ca_der=decode64(text("ca_b64"),16384);p.ca_sha=text("ca_sha256");p.key_sha=text("spki_sha256");p.registered_sha=text("registered_profile_sha256");
+    if(!origin(p.origin,false)||!uuid(p.org)||!uuid(p.event)||!uuid(p.device)||!ula(p.peer)||
+        !hex64(p.ca_sha)||p.ca_sha!=independent_ca||hash(p.ca_der)!=p.ca_sha||!hex64(p.key_sha)||
+        !hex64(p.registered_sha)||p.registered_sha!=independent_profile)deny();
+    return p;
+}
+namespace {
+void clear_secret(std::string& s)noexcept{volatile char* p=s.data();for(std::size_t i=0;i<s.size();++i)p[i]=0;s.clear();}
+struct SecretWipe{std::string& s;~SecretWipe(){clear_secret(s);}};
+}
 BoundDeviceTransport::BoundDeviceTransport(BoundProfile p,std::shared_ptr<DeviceKey> key,lfc::owner_device::Sha256 h,std::string pin)
     :p_(std::move(p)),key_(std::move(key)),hash_(std::move(h)),tls_pin_(std::move(pin)){
     if(!p_.active()||!key_||!hash_||hash_(key_->public_spki())!=p_.key_sha||tls_pin_.size()!=52||!tls_pin_.starts_with("sha256//"))deny();
 }
 std::string BoundDeviceTransport::request(std::string_view path,std::string_view body,std::string_view proof,
     std::string_view challenge,std::string_view signature){
-    if(!p_.active()||!proof_ok(proof)||body.empty()||body.size()>15000||
-       (path!="/owner-device/v1/challenge"&&!bound_owner_path(path))||
+    auto login_path="/owner-login/v1/windows/devices/"+p_.device+"/";
+    bool preproof=p_.registered()&&(path==login_path+"challenge"||path==login_path+"complete");
+    if(!p_.active()||(preproof?!proof.empty():!proof_ok(proof))||body.empty()||body.size()>(preproof?4096u:15000u)||
+       (!preproof&&path!="/owner-device/v1/challenge"&&!bound_owner_path(path))||
+       (preproof&&(!challenge.empty()||!signature.empty()))||
        (challenge.empty()!=signature.empty())||(!challenge.empty()&&!hex64(challenge)))deny();
     if(!signature.empty())(void)decode64(signature,80);
     static Global global;std::unique_ptr<CURL,decltype(&curl_easy_cleanup)> c(curl_easy_init(),curl_easy_cleanup);if(!c)deny();
@@ -94,7 +114,8 @@ std::string BoundDeviceTransport::request(std::string_view path,std::string_view
     for(std::size_t i=0;i<encoded.size();i+=64){pem+=encoded.substr(i,64)+"\n";}
     pem+="-----END CERTIFICATE-----\n";curl_blob ca{pem.data(),pem.size(),CURL_BLOB_COPY};
     Headers headers;headers.add("Content-Type: application/json");headers.add("Accept: application/json");headers.add("Connection: close");
-    headers.add("Authorization: Bearer "+std::string(proof));headers.add("Expect:");
+    if(!preproof)headers.add("Authorization: Bearer "+std::string(proof));
+    headers.add("Expect:");
     if(!challenge.empty()){headers.add("X-LFC-Challenge-ID: "+std::string(challenge));headers.add("X-LFC-Signature: "+std::string(signature));}
     set(CURLOPT_URL,url.c_str());set(CURLOPT_HTTPHEADER,headers.data);set(CURLOPT_HTTP_VERSION,CURL_HTTP_VERSION_1_1);
     set(CURLOPT_CAINFO_BLOB,&ca);set(CURLOPT_CAINFO,static_cast<char*>(nullptr));
@@ -115,10 +136,46 @@ std::string BoundDeviceTransport::request(std::string_view path,std::string_view
         std::string_view(type)!="application/json"||output.empty())deny();
     return output;
 }
+std::string BoundDeviceTransport::registered_login(std::string& password,std::string& otp){
+    SecretWipe pw{password},code{otp};
+    registered_token_hash_.clear();registered_expiry_=0;registered_deadline_={};
+    if(!p_.registered()||password.size()<15||password.size()>512||otp.size()!=6||
+       otp.find_first_not_of("0123456789")!=std::string::npos)deny();
+    auto base="/owner-login/v1/windows/devices/"+p_.device+"/";
+    auto challenge=parse_json(request(base+"challenge","{}","")).as<Object>();
+    if(challenge.size()!=2)deny();
+    auto id=challenge.at("challenge_id").as<std::string>();
+    if(!hex64(id))deny();
+    auto message=decode64(challenge.at("message_b64").as<std::string>(),2048);
+    auto expected="LFC-REGISTERED-OWNER-LOGIN-V1\n"+encode_json(Json{Object{
+        {"audience",Json{std::string("lfc-owner-windows-api")}},{"challenge",Json{id}},{"device",Json{p_.device}},
+        {"peer_ipv6",Json{p_.peer}},{"scope_sha256",Json{p_.registered_sha}},{"spki_sha256",Json{p_.key_sha}}}});
+    if(expected!=message)deny();
+    auto signature=key_->sign(expected);if(signature.size()<8||signature.size()>80)deny();
+    Json fields{Object{{"challenge_id",Json{id}},{"otp",Json{otp}},{"password",Json{password}},{"signature_b64",Json{encode64(signature)}}}};
+    auto& items=std::get<Object>(fields.value);
+    SecretWipe field_pw{std::get<std::string>(items.at("password").value)},field_otp{std::get<std::string>(items.at("otp").value)};
+    auto body=encode_json(fields);SecretWipe body_guard{body};
+    auto reply=request(base+"complete",body,"");SecretWipe reply_guard{reply};
+    auto value=parse_json(reply);auto& result=std::get<Object>(value.value);
+    auto& token=std::get<std::string>(result.at("access_token").value);SecretWipe token_guard{token};
+    auto expires=result.at("expires_at").as<std::int64_t>(),now=std::time(nullptr);
+    if(result.size()!=4||result.at("client").as<std::string>()!="windows"||result.at("realm").as<std::string>()!="owner"||
+       !proof_ok(token)||expires<=now||expires-now>300)deny();
+    registered_token_hash_=hash_(token);registered_expiry_=expires;
+    registered_deadline_=std::chrono::steady_clock::now()+std::chrono::seconds(expires-now);
+    return token;
+}
 std::string BoundDeviceTransport::post(std::string_view path,std::string_view body,std::string_view proof){
     constexpr std::string_view audience="lfc-owner-windows-api";
     auto scope="/owner/v1/windows/orgs/"+p_.org+"/events/"+p_.event+"/devices/"+p_.device+"/";
     if(!path.starts_with(scope))deny();
+    if(p_.registered()){
+        auto cmd=path.substr(scope.size());
+        if(registered_token_hash_.empty()||!proof_ok(proof)||hash_(proof)!=registered_token_hash_||
+           std::time(nullptr)>=registered_expiry_||std::chrono::steady_clock::now()>=registered_deadline_||
+           (cmd!="enroll"&&cmd!="session-open"&&cmd!="session-status"&&cmd!="session-close"&&cmd!="update-status"))deny();
+    }
     (void)lfc::owner_device::request_digest(path,body,audience,p_.device,hash_);
     auto envelope=encode_json(Json{Object{{"body_b64",Json{encode64(body)}},{"path",Json{std::string(path)}}}});
     auto challenge=parse_json(request("/owner-device/v1/challenge",envelope,proof)).as<Object>();
