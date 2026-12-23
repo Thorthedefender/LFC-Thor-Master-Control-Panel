@@ -16,7 +16,7 @@ import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
 
 /** Exact native-owner Android scope and explicit synthetic loopback trust only. */
-final class OwnerTransport {
+final class OwnerTransport implements OwnerPost {
     private final URI origin;
     private final SSLContext tls;
     private final String base;
@@ -45,7 +45,7 @@ final class OwnerTransport {
         if(value==null||!value.matches("[!-~]{1,4096}"))throw new IllegalArgumentException("Invalid test proof");return value;
     }
     @SuppressWarnings("unchecked")
-    Map<String,Object> post(String command,String proof,Map<String,Object> data)throws IOException{
+    public Map<String,Object> post(String command,String proof,Map<String,Object> data)throws IOException{
         if(!command.matches("enroll|session-open|session-status|step-up|session-close|revoke|targets-list|target-status|server-preview|server-approve|server-execute|server-diagnostics|server-config-preview|app-status|app-preview|app-approve|app-execute|db-status|db-preview|db-approve|db-execute|summary-status|update-status"))throw new IllegalArgumentException("Unknown owner command");
         if(!valid.getAsBoolean())throw new IOException("Owner bench profile expired");
         byte[] body=CanonicalRequest.encode(data);HttpsURLConnection conn=(HttpsURLConnection)origin.resolve(base+command).toURL().openConnection(Proxy.NO_PROXY);

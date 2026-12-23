@@ -8,7 +8,7 @@ import java.util.function.LongSupplier;
 
 /** Native Android test client. No bearer reuse across staff/attendee/Windows lanes. */
 public final class OwnerClient {
-    private final OwnerTransport transport;
+    private final OwnerPost transport;
     private final String org,event,device;
     private final LongSupplier clock;
     private String proof,session;
@@ -49,6 +49,11 @@ public final class OwnerClient {
         lfc.bench.BenchProfile p=scope.profile();this.org=p.org();this.event=p.event();this.device=p.device();
         this.clock=scope::clock;this.proof=OwnerTransport.proof(proof);
         transport=new OwnerTransport(p.origin("port_owner"),org,event,device,p.certificateBase64(),true,valid);
+    }
+    /** Registered IPv6 test device: no legacy bearer-only fallback. */
+    public OwnerClient(BoundOwnerTransport bound,String proof,LongSupplier clock){
+        this.org=bound.org();this.event=bound.event();this.device=bound.device();
+        this.clock=Objects.requireNonNull(clock);this.proof=OwnerTransport.proof(proof);this.transport=bound;
     }
     private static IllegalArgumentException denied(){return new IllegalArgumentException("Owner scope or response denied");}
     private static Map<String,Object> fields(Object... pairs){
