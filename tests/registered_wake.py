@@ -12,7 +12,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"src"))
 
 
-def run(candidate,artifact=None):
+def run(candidate,artifact=None,java_classes=None):
     if artifact is not None:sys.path.insert(0,str(artifact))
     from lfc_owner.bootstrap import verified_foundation
     if artifact is not None:
@@ -111,6 +111,7 @@ def run(candidate,artifact=None):
                                 conn.request("POST",path,encode_canonical(body),headers={"Content-Type":"application/json",**(headers or {})})
                                 res=conn.getresponse();return res.status,json.loads(res.read())
                             finally:conn.close()
+                        post.origin=f"https://[::1]:{server.server_port}"
                         try:yield post
                         finally:server.shutdown();thread.join(3)
                 def connect(post,c):
@@ -175,6 +176,24 @@ def run(candidate,artifact=None):
                         assert call(post,"android",at,"session-close",{"session":ase})[0]==200
                         assert call(post,"android",at,"bench-check-review",{"session":ase,"request_id":new_id()})[0]==403
                         assert actions.db.execute("SELECT count(*) FROM audit WHERE state='completed'").fetchone()==(2,)
+                        if java_classes is not None:
+                            wall[0]+=30
+                            row=next(d for d in rows if d.device_id==devices["android"])
+                            der=ssl.PEM_cert_to_DER_cert(cert.read_text());cert_sha=sha256(der).hexdigest()
+                            record={"schema_version":1,"profile":"registered-owner-test-device","client":"android",
+                                "origin":"https://[fd12::99]:39001","org":org,"event":event,"device":row.device_id,
+                                "approved_ipv6":row.ipv6,"ca_b64":b64encode(der).decode(),"ca_sha256":cert_sha,
+                                "spki_sha256":row.fingerprint,"registered_profile_sha256":pin}
+                            (root/"registered-profile.json").write_bytes(encode_canonical(record))
+                            (root/"native-config.json").write_bytes(encode_canonical({"actual_local_tls":post.origin,"ca_sha256":cert_sha,
+                                "registered_profile_sha256":pin,"epoch":wall[0],"otp":_otp(seed.reveal_bytes(),wall[0]//30)}))
+                            (root/"native-public.der").write_bytes(row.public_key_der)
+                            private(root/"native-test-private.der",keys["android"].private_bytes(
+                                serialization.Encoding.DER,serialization.PrivateFormat.PKCS8,serialization.NoEncryption()))
+                            subprocess.run(["java","-cp",str(java_classes),"lfc.owner.android.api.RegisteredOwnerWakeAndroidProbe",str(root)],
+                                           check=True,timeout=60)
+                            assert len(control.calls)==3
+                            assert actions.db.execute("SELECT count(*) FROM audit WHERE state='completed'").fetchone()==(3,)
                 assert all(not (p.is_file() and wake_proof in p.read_bytes()) for p in ledger.iterdir())
                 db=ledger/"owner-bench-check.sqlite3";preserved=root/"preserved.sqlite3"
                 db.rename(preserved)
@@ -190,4 +209,4 @@ def run(candidate,artifact=None):
             finally:relay.shutdown();worker.join(3)
         print("Registered wake: explicit distinct config/pin/proofs, real P256/MFA+TLS review/queue both clients, stale/cross-client/tampered/duplicate/other-route denial, ledger restart passed; simulated approved peer only.")
 
-if __name__=="__main__":run(Path(sys.argv[1]).resolve(),Path(sys.argv[2]).resolve() if len(sys.argv)>2 else None)
+if __name__=="__main__":run(Path(sys.argv[1]).resolve(),Path(sys.argv[2]).resolve() if len(sys.argv)>2 else None,sys.argv[3] if len(sys.argv)>3 else None)

@@ -36,7 +36,10 @@ public final class BoundOwnerTransport implements OwnerPost {
     private final PublicKey publicKey;
     private final PrivateKey privateKey;
     private final java.util.function.BooleanSupplier valid;
-    private volatile boolean registeredStatusOnly;
+    private volatile boolean registeredMode;
+    private volatile String registeredProofHash;
+    private volatile long registeredExpires,registeredAt;
+    private volatile LongSupplier registeredClock;
 
     public BoundOwnerTransport(String origin,String org,String event,String device,String approvedPeer,
             String caBase64,String independentCaSha256,String approvedKeySha256,PublicKey publicKey,
@@ -67,7 +70,14 @@ public final class BoundOwnerTransport implements OwnerPost {
         tls=SSLContext.getInstance("TLSv1.3");tls.init(null,manager.getTrustManagers(),null);
     }
     public String org(){return org;}public String event(){return event;}public String device(){return device;}
-    public boolean registeredStatusOnly(){return registeredStatusOnly;}
+    public boolean registeredMode(){return registeredMode;}
+    public boolean registeredFresh(){
+        try {
+            long elapsed=System.nanoTime()-registeredAt,remaining=registeredExpires-registeredClock.getAsLong();
+            return registeredMode&&registeredProofHash!=null&&valid.getAsBoolean()
+                &&remaining>=240&&remaining<=300&&elapsed>=0&&elapsed<60_000_000_000L;
+        } catch(RuntimeException denied){return false;}
+    }
     static boolean ula(String value)throws Exception{
         if(value==null||!value.matches("[a-f0-9:]{2,39}")||!value.contains(":"))return false;
         InetAddress address=InetAddress.getByName(value);
@@ -114,6 +124,7 @@ public final class BoundOwnerTransport implements OwnerPost {
         private RegisteredAccess(String token,long expiresAt){this.token=token;this.expiresAt=expiresAt;}
     }
     public RegisteredAccess registeredLogin(String independentProfileSha,char[] password,String otp,LongSupplier wall)throws IOException{
+        registeredMode=true;registeredProofHash=null;registeredExpires=0;registeredClock=null;
         byte[] body=null,message=null,expected=null,signature=null;
         try{
             if(!hex(independentProfileSha)||password==null||password.length<15||password.length>256||
@@ -143,15 +154,24 @@ public final class BoundOwnerTransport implements OwnerPost {
                !(response.get("expires_at") instanceof Long))throw new IOException("Invalid registered owner access reply.");
             long expires=(Long)response.get("expires_at"),now=wall.getAsLong();
             if(expires<=now||expires-now>300)throw new IOException("Registered owner access expired.");
-            registeredStatusOnly=true;
+            registeredProofHash=sha256(((String)response.get("access_token")).getBytes(StandardCharsets.US_ASCII));
+            registeredExpires=expires;registeredClock=wall;registeredAt=System.nanoTime();
             return new RegisteredAccess((String)response.get("access_token"),expires);
         }catch(IOException ex){throw ex;}
         catch(Exception ex){throw new IOException("Registered owner login denied.",ex);}
         finally{if(password!=null)Arrays.fill(password,'\0');for(byte[] x:new byte[][]{body,message,expected,signature})if(x!=null)Arrays.fill(x,(byte)0);}
     }
     @Override public Map<String,Object> post(String command,String proof,Map<String,Object> data)throws IOException{
-        if(registeredStatusOnly&&(command==null||!command.matches("enroll|session-open|session-status|session-close|update-status")))
-            throw new IOException("Registered owner status-only scope.");
+        if(registeredMode){
+            try{
+                long elapsed=System.nanoTime()-registeredAt;
+                if(command==null||!command.matches("enroll|session-open|session-status|session-close|update-status|bench-check-review|bench-check-queue")
+                   ||registeredProofHash==null||!registeredProofHash.equals(sha256(OwnerTransport.proof(proof).getBytes(StandardCharsets.US_ASCII)))
+                   ||registeredClock.getAsLong()>=registeredExpires||elapsed<0||elapsed>=300_000_000_000L
+                   ||("bench-check-queue".equals(command)&&!registeredFresh()))
+                    throw new IOException("Registered owner restricted scope or fresh MFA required.");
+            }catch(IOException denied){throw denied;}catch(Exception denied){throw new IOException("Registered owner proof denied.");}
+        }
         byte[] body=CanonicalRequest.encode(data),envelope=null;
         try{
             OwnerTransport.proof(proof);

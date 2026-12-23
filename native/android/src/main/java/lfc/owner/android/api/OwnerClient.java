@@ -155,8 +155,14 @@ public final class OwnerClient {
         if("backup".equals(kind)||"create".equals(kind)||"update".equals(kind)){if(snapshot!=null)throw denied();}else if("restore".equals(kind)||"migrate".equals(kind)||"reset".equals(kind)||"delete".equals(kind))OwnerTransport.id(snapshot);else throw denied();
         return preview("db",op,target,fields("kind",kind,"snapshot_id",snapshot));
     }
-    public boolean registeredStatusOnly(){return transport instanceof BoundOwnerTransport&&((BoundOwnerTransport)transport).registeredStatusOnly();}
-    public boolean boundLevel0(){return transport instanceof BoundOwnerTransport&&!registeredStatusOnly();}
+    public boolean registeredMode(){return transport instanceof BoundOwnerTransport&&((BoundOwnerTransport)transport).registeredMode();}
+    public boolean boundLevel0(){return transport instanceof BoundOwnerTransport&&!registeredMode();}
+    public boolean boundBenchCheck(){return transport instanceof BoundOwnerTransport;}
+    public boolean freshRegisteredCheck(){return registeredMode()&&((BoundOwnerTransport)transport).registeredFresh();}
+    private void checkWakeFresh()throws IOException{
+        if(registeredMode()){if(!freshRegisteredCheck())throw new IOException("Sign in again with fresh owner MFA.");}
+        else stepUp();
+    }
     private boolean level0Recovery(){return recoveryRequired&&recoveryReady&&recovery!=null;}
     public java.util.List<OwnerPresentation.Choice> level0List(String lane)throws IOException{
         if(!boundLevel0()||!lane.matches("device-admin|promotion"))throw denied();
@@ -186,7 +192,7 @@ public final class OwnerClient {
         return row;
     }
     public Map<String,Object> benchCheckReview(String op)throws IOException{
-        if(!boundLevel0()||!level0Recovery()||!canStartNew())throw denied();
+        if(!boundBenchCheck()||!level0Recovery()||!canStartNew())throw denied();
         OwnerTransport.id(op);level0Selection=null;
         Pending prior=pending;
         boolean retire=prior!=null&&prior.state.matches("completed|failed");
@@ -201,7 +207,7 @@ public final class OwnerClient {
         return row;
     }
     public String benchCheckQueue()throws IOException{
-        if(!boundLevel0()||!level0Recovery()||pending==null||!pending.lane.equals("bench-check")||!pendingView().canExecute())throw denied();
+        if(!boundBenchCheck()||!level0Recovery()||pending==null||!pending.lane.equals("bench-check")||!pendingView().canExecute())throw denied();
         Pending p=pending;
         if(p.state.equals("previewed")){
             // Untouched local preview: read the exact provider review again before
@@ -210,9 +216,9 @@ public final class OwnerClient {
             BenchCheckReceipt.View reviewed=BenchCheckReceipt.parse(row,p.operation,true);
             if(!scope(row)||!p.actor.equals(reviewed.actor)||!p.digest.equals(reviewed.digest)||
                !p.summary.equals(reviewed.summary)||clock.getAsLong()>=reviewed.deadline)throw denied();
-            stepUp();
+            checkWakeFresh();
             if(clock.getAsLong()>=reviewed.deadline)throw denied();
-        }else stepUp();
+        }else checkWakeFresh();
         // Persist exact request and reviewed manifest before the first potentially
         // mutating request; uncertain/unknown reconciliation keeps the same ID.
         if(!p.state.equals("completed")){p.state="uncertain";recovery.save(p.record("uncertain"));}

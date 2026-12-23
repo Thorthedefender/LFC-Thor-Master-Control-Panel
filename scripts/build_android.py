@@ -73,7 +73,7 @@ def build(candidate,provider,out,mode,sdk=None,fixture=None,update_fixture=None)
         with ZipFile(provider) as z:raw=z.read("lfc_owner/identity/"+name)
         if sha256(raw).hexdigest()!=pin[key] or raw!=(ROOT/"src/lfc_owner/identity"/name).read_bytes():raise ValueError("Wrong registered owner contract")
     out=out.absolute();out.mkdir(parents=True,exist_ok=True)
-    target=out/("lfc-owner-android-portable-0.1.0-dev.18.jar" if mode=="portable" else "lfc-owner-android-0.1.0-dev.18-unsigned.apk")
+    target=out/("lfc-owner-android-portable-0.1.0-dev.19.jar" if mode=="portable" else "lfc-owner-android-0.1.0-dev.19-unsigned.apk")
     if target.exists():raise ValueError("Use empty artifact destination")
     source=ROOT/"native/android/src";common=sorted((source/"main/java/lfc/owner/android/api").glob("*.java"))+sorted((source/"main/java/lfc/update").glob("*.java"))+[source/"main/java/lfc/bench/BenchProfile.java",proof_source]
     with tempfile.TemporaryDirectory(prefix="lfc-owner-android-") as temp:
