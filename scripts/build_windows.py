@@ -38,7 +38,7 @@ def build(candidate,provider,out,mode,compiler=None,update_fixture=None,curl=Non
     obj=json.loads(contract)
     if obj["version"]!=pin["contract_version"] or obj["client_audiences"]["windows"]!=pin["audience"] or obj["profile"]!="test" or obj["owner_operations_enabled"]:raise ValueError("Owner contract mismatch")
     out=out.absolute();out.mkdir(parents=True,exist_ok=True)
-    artifact=out/("lfc-owner-windows-0.1.0-dev.14.exe" if mode=="windows" else "lfc-owner-windows-portable-0.1.0-dev.14")
+    artifact=out/("lfc-owner-windows-0.1.0-dev.15.exe" if mode=="windows" else "lfc-owner-windows-portable-0.1.0-dev.15")
     if artifact.exists():raise ValueError("Empty build destination required")
     common=["api/client.cpp","api/operation_journal.cpp","api/presentation.cpp","api/resource_views.cpp","api/json.cpp","api/transport_common.cpp","api/update_status.cpp","api/host_sample.cpp","connector/owner_device_proof.cpp","connector/bound_transport.cpp"]
     native=ROOT/"native/windows"
