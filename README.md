@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.22 (Foundation58/current Staff26/Reg23, bound Level 0 registered-device administration and independent promotion simulation with explicit rollback baseline, existing disposable database lifecycle). Native Windows dev.16 and Master Android dev.14 remain exact-pinned to owner dev.19 until the new shared bound-command extension and matching UI are validated. Historical R14 clients remain separate. No live privileged access or production connections.
+**Development status:** Owner service dev.22 (Foundation58/current Staff26/Reg23, bound Level 0 registered-device administration and independent promotion simulation with explicit rollback baseline, existing disposable database lifecycle). Native Windows dev.17 and Master Android dev.15 are exact-pinned to reviewed owner dev.22. Historical R14 clients remain separate. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -189,3 +189,5 @@ Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual 
 **015.06 — Independent manual production-target simulator:** separately selected website, ordinary Android, staff Windows and main-server plans use exact independently trusted signed local releases, dependency preflight, affected-target reporting, fresh owner-bound approvals, audited target-specific state, failure retention and exact selected rollback. [015.06 evidence](docs/transactions/015.06-ROUND2_MANUAL_PROMOTION_LOCAL.md). No actual production connections or native Level 0 route exposure yet.
 
 **015.07.01 — exact rollback destination projection:** [evidence](docs/transactions/015.07.01-ROLLBACK_PROJECTION.md). A signed immutable rollback release is separately listed from candidate and installed release for each target. Native clients must use matching exact provider artifact and plan; old native pins remain unchanged until the reviewed client integration.
+
+**015.08 — Master Windows and Android bound Level 0:** [Windows](docs/transactions/015.08-WINDOWS_LEVEL0.md) | [Android](docs/transactions/015.08-ANDROID_BOUND_LEVEL0.md). Both select independently verified current eligible devices and separate release targets; fresh exact before/candidate/rollback plan, registered-key proof, typed preview/approval, and mandatory protected operation recovery. No production activation or physical device acceptance.

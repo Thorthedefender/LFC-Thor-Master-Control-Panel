@@ -3,10 +3,10 @@
 namespace lfc::owner {
 namespace {
 [[noreturn]] void invalid(){throw std::invalid_argument("Invalid owner recovery record");}
-std::string lane(Lane value){switch(value){case Lane::server:return "server";case Lane::application:return "app";case Lane::database:return "db";}invalid();}
-Lane parse_lane(std::string_view value){if(value=="server")return Lane::server;if(value=="app")return Lane::application;if(value=="db")return Lane::database;invalid();}
+std::string lane(Lane value){switch(value){case Lane::server:return "server";case Lane::application:return "app";case Lane::database:return "db";case Lane::device_admin:return "device-admin";case Lane::promotion:return "promotion";}invalid();}
+Lane parse_lane(std::string_view value){if(value=="server")return Lane::server;if(value=="app")return Lane::application;if(value=="db")return Lane::database;if(value=="device-admin")return Lane::device_admin;if(value=="promotion")return Lane::promotion;invalid();}
 void validate(const Pending& p){
-    if(!uuid(p.operation)||!uuid(p.target)||!hash256(p.digest)||!uuid(p.actor)||p.summary.empty()||p.summary.size()>768||
+    if(!uuid(p.operation)||(p.lane==Lane::promotion?!level0::promotion_target(p.target):!uuid(p.target))||!hash256(p.digest)||!uuid(p.actor)||p.summary.empty()||p.summary.size()>768||
         (p.lane==Lane::server?p.before_generation<0:p.before_generation!=-1))invalid();
     if(p.state!="approval-uncertain"&&p.state!="approved"&&p.state!="uncertain"&&p.state!="completed"&&p.state!="failed"&&p.state!="unknown")invalid();
 }

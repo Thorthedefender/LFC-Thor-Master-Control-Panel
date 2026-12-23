@@ -17,7 +17,7 @@ def build(candidate,provider,out,mode,compiler=None,update_fixture=None,curl=Non
     verify_update_sources(ROOT,"windows")
     verify_bench_sources(ROOT,curl if mode=="windows" else None)
     device_pin=json.loads((ROOT/"config/native-windows-owner-device-proof-pin.json").read_text())
-    if device_pin["provider_commit"]!="5f263251c47a77039ad7a410a8c33587ea27ee4d" or set(device_pin["files"])!={"native/windows/connector/owner_device_proof.cpp","native/windows/connector/owner_device_proof.hpp"}:
+    if device_pin["provider_commit"]!="45be7f6accbfbfdf6e13158c3f9a01918196ce2d" or set(device_pin["files"])!={"native/windows/connector/owner_device_proof.cpp","native/windows/connector/owner_device_proof.hpp"}:
         raise ValueError("Exact owner proof source pin required.")
     for path,digest in device_pin["files"].items():
         if sha256((ROOT/path).read_bytes()).hexdigest()!=digest:raise ValueError("Owner proof source changed.")
@@ -27,6 +27,10 @@ def build(candidate,provider,out,mode,compiler=None,update_fixture=None,curl=Non
     with ZipFile(provider) as z:
         contract=z.read("lfc_owner/identity/owner-session-v1.json")
     if sha256(contract).hexdigest()!=pin["contract_sha256"] or contract!=(ROOT/"src/lfc_owner/identity/owner-session-v1.json").read_bytes():raise ValueError("Wrong contract")
+    with ZipFile(provider) as z:level0=z.read("lfc_owner/identity/owner-level0-v1.json")
+    if sha256(level0).hexdigest()!=pin["level0_extension_sha256"] or level0!=(ROOT/"src/lfc_owner/identity/owner-level0-v1.json").read_bytes():raise ValueError("Wrong Level 0 contract")
+    objlevel=json.loads(level0)
+    if objlevel["schema_version"]!=1 or objlevel["profile"]!="test" or objlevel["bound_only"] is not True or objlevel["operations_enabled"] is not False or objlevel["promotion_listing_fields"]!=["candidate","compatible","installed","promote_eligible","rollback","rollback_eligible","target"]:raise ValueError("Invalid Level 0 contract")
     with ZipFile(provider) as z:extension=z.read("lfc_owner/identity/owner-update-status-v1.json")
     if sha256(extension).hexdigest()!=pin["update_extension_sha256"] or extension!=(ROOT/"src/lfc_owner/identity/owner-update-status-v1.json").read_bytes():raise ValueError("Wrong update extension")
     with ZipFile(provider) as z:host=z.read("lfc_owner/identity/owner-server-host-sample-v1.json")
@@ -38,9 +42,9 @@ def build(candidate,provider,out,mode,compiler=None,update_fixture=None,curl=Non
     obj=json.loads(contract)
     if obj["version"]!=pin["contract_version"] or obj["client_audiences"]["windows"]!=pin["audience"] or obj["profile"]!="test" or obj["owner_operations_enabled"]:raise ValueError("Owner contract mismatch")
     out=out.absolute();out.mkdir(parents=True,exist_ok=True)
-    artifact=out/("lfc-owner-windows-0.1.0-dev.16.exe" if mode=="windows" else "lfc-owner-windows-portable-0.1.0-dev.16")
+    artifact=out/("lfc-owner-windows-0.1.0-dev.17.exe" if mode=="windows" else "lfc-owner-windows-portable-0.1.0-dev.17")
     if artifact.exists():raise ValueError("Empty build destination required")
-    common=["api/client.cpp","api/operation_journal.cpp","api/presentation.cpp","api/resource_views.cpp","api/json.cpp","api/transport_common.cpp","api/update_status.cpp","api/host_sample.cpp","connector/owner_device_proof.cpp","connector/bound_transport.cpp"]
+    common=["api/client.cpp","api/level0.cpp","api/operation_journal.cpp","api/presentation.cpp","api/resource_views.cpp","api/json.cpp","api/transport_common.cpp","api/update_status.cpp","api/host_sample.cpp","connector/owner_device_proof.cpp","connector/bound_transport.cpp"]
     native=ROOT/"native/windows"
     flags=["-std=c++20","-Wall","-Wextra","-Werror","-O2","-ffile-prefix-map="+str(ROOT)+"=."]
     if mode=="windows":

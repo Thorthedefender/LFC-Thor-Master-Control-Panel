@@ -43,8 +43,8 @@ def build(candidate,provider,out,mode,sdk=None,fixture=None,update_fixture=None)
     verify_bench_source(ROOT)
     proof_pin=json.loads((ROOT/"config/native-owner-device-proof-pin.json").read_text())
     proof_source=ROOT/proof_pin["path"]
-    if (proof_pin["provider"]!="LFC-Foundation" or proof_pin["provider_version"]!="0.1.0-dev.53"
-            or proof_pin["provider_commit"]!="ef60573acd7aff016c63e2fca9d836c93963f917"
+    if (proof_pin["provider"]!="LFC-Foundation" or proof_pin["provider_version"]!="0.1.0-dev.58"
+            or proof_pin["provider_commit"]!="45be7f6accbfbfdf6e13158c3f9a01918196ce2d"
             or sha256(proof_source.read_bytes()).hexdigest()!=proof_pin["sha256"]):
         raise ValueError("Owner device proof source differs from exact reviewed Foundation pin.")
     pin=json.loads((ROOT/"config/owner-android-pin.json").read_text())
@@ -53,6 +53,10 @@ def build(candidate,provider,out,mode,sdk=None,fixture=None,update_fixture=None)
     if sha256(contract).hexdigest()!=pin["contract_sha256"] or contract!=(ROOT/"src/lfc_owner/identity/owner-session-v1.json").read_bytes():raise ValueError("Wrong owner contract")
     with ZipFile(provider) as z:extension=z.read("lfc_owner/identity/owner-update-status-v1.json")
     if sha256(extension).hexdigest()!=pin["update_extension_sha256"] or extension!=(ROOT/"src/lfc_owner/identity/owner-update-status-v1.json").read_bytes():raise ValueError("Wrong update extension")
+    with ZipFile(provider) as z:level0=z.read("lfc_owner/identity/owner-level0-v1.json")
+    if sha256(level0).hexdigest()!=pin["level0_extension_sha256"] or level0!=(ROOT/"src/lfc_owner/identity/owner-level0-v1.json").read_bytes():raise ValueError("Wrong bound Level 0 extension")
+    l0=json.loads(level0)
+    if l0["schema_version"]!=1 or not l0["bound_only"] or l0["profile"]!="test" or l0["operations_enabled"] or l0["promotion_listing_fields"]!=["candidate","compatible","installed","promote_eligible","rollback","rollback_eligible","target"]:raise ValueError("Invalid bound Level 0 extension")
     with ZipFile(provider) as z:host=z.read("lfc_owner/identity/owner-server-host-sample-v1.json")
     if sha256(host).hexdigest()!=pin["host_extension_sha256"] or host!=(ROOT/"src/lfc_owner/identity/owner-server-host-sample-v1.json").read_bytes():raise ValueError("Wrong host sample extension")
     objhost=json.loads(host)
@@ -62,7 +66,7 @@ def build(candidate,provider,out,mode,sdk=None,fixture=None,update_fixture=None)
     obj=json.loads(contract)
     if obj["version"]!=pin["contract_version"] or obj["client_audiences"]["android"]!=pin["audience"] or obj["profile"]!="test" or obj["owner_operations_enabled"]:raise ValueError("Invalid native owner contract")
     out=out.absolute();out.mkdir(parents=True,exist_ok=True)
-    target=out/("lfc-owner-android-portable-0.1.0-dev.14.jar" if mode=="portable" else "lfc-owner-android-0.1.0-dev.14-unsigned.apk")
+    target=out/("lfc-owner-android-portable-0.1.0-dev.15.jar" if mode=="portable" else "lfc-owner-android-0.1.0-dev.15-unsigned.apk")
     if target.exists():raise ValueError("Use empty artifact destination")
     source=ROOT/"native/android/src";common=sorted((source/"main/java/lfc/owner/android/api").glob("*.java"))+sorted((source/"main/java/lfc/update").glob("*.java"))+[source/"main/java/lfc/bench/BenchProfile.java",proof_source]
     with tempfile.TemporaryDirectory(prefix="lfc-owner-android-") as temp:

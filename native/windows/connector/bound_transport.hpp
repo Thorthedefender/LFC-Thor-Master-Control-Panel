@@ -26,6 +26,7 @@ class BoundDeviceTransport final: public Transport {
                         std::string_view challenge={},std::string_view signature={});
 public:
     BoundDeviceTransport(BoundProfile,std::shared_ptr<DeviceKey>,lfc::owner_device::Sha256,std::string tls_pin);
+    bool bound_level0()const noexcept override{return true;}
     std::string post(std::string_view path,std::string_view body,std::string_view proof)override;
 };
 }

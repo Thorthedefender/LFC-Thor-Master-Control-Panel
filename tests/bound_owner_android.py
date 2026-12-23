@@ -21,7 +21,7 @@ from lfc_owner.bootstrap import verified_foundation
 from bound_owner_connector import certificate
 
 
-def main(candidate,artifact):
+def main(candidate,artifact,prior=None,release=None):
     with TemporaryDirectory(prefix="lfc-bound-android-") as td:
         root=Path(td);classes=root/"classes";classes.mkdir();portable=root/"portable"
         run([sys.executable,str(ROOT/"scripts/build_android.py"),"--candidate",str(candidate),
@@ -49,6 +49,18 @@ def main(candidate,artifact):
                           private.public_key().public_bytes(serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)))
                 android=registered[0];assert android.audience=="lfc-owner-android-api"
                 bound=BoundOwnerProvider(config,provider,registered)
+                if prior is not None and release is not None:
+                    from time import time
+                    from lfc_owner.identity.device_admin import DeviceAdministration
+                    from lfc_owner.level0.releases import VerifiedRelease
+                    from lfc_owner.level0.promotion import PromotionActions
+                    newcomer_key=ec.generate_private_key(ec.SECP256R1())
+                    newcomer=OwnerDevice(new_id(),android.actor_id,android.audience,"fd12::12",newcomer_key.public_key().public_bytes(serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo))
+                    admin=DeviceAdministration(bound, root/"devices", (newcomer,))
+                    old=VerifiedRelease(prior,(prior/"test-public-key.bin").read_bytes(),"linux-x86_64-cpython312",clock=time,known_good=True)
+                    new=VerifiedRelease(release,(release/"test-public-key.bin").read_bytes(),"linux-x86_64-cpython312",clock=time)
+                    promote=PromotionActions(config,root/"promotions",metadata["org_id"],metadata["event_id"],old,new)
+                    bound.configure_level0(devices=admin,promotions=promote)
                 class SimulatedPeerOnlyInTest(BoundOwnerServer):
                     def get_request(self):
                         sock,actual=super().get_request()
@@ -68,9 +80,9 @@ def main(candidate,artifact):
                             fd=os.open(root/name,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
                             with os.fdopen(fd,"wb") as f:f.write(raw)
                         run(["java","-cp",os.pathsep.join((str(classes),str(jar))),
-                             "lfc.owner.android.api.BoundOwnerAndroidProbe",str(root)],check=True,timeout=30)
+                             "lfc.owner.android.api.BoundOwnerAndroidProbe",str(root),*(["level0"] if prior is not None else [])],check=True,timeout=30)
                     finally:srv.shutdown();thread.join(3)
     print("Actual bound provider / Android portable transport TLS and signature interoperability passed; IPv6 peer source simulated only inside isolated test.")
 
 
-if __name__=="__main__":main(*(Path(p).resolve() for p in sys.argv[1:3]))
+if __name__=="__main__":main(*(Path(p).resolve() for p in sys.argv[1:]))
