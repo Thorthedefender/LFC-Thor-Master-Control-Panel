@@ -1,10 +1,10 @@
 {
   "LFC-Staff-System": {
-    "version": "0.1.0-dev.21",
-    "source_commit": "02f52373f86ee738c4313c6e5a4347c78c5f0584",
-    "artifact_sha256": "c24d803f50c47b61f0a8dd6233cf03c8a026948a583814963bd091f2c8a98376",
+    "version": "0.1.0-dev.22",
+    "source_commit": "a5e758af10a3b6de4827ca4d6dd90fefc1ea3731",
+    "artifact_sha256": "af23e8cd5dd9e45fb7daffb503c86e2bd55618427701b3b048e8988e3fe71abb",
     "contract": "staff-summary-v1.json",
-    "contract_sha256": "08b70957b512ab410b03e0f742e962e657b2185d39014e310b4b4b14075af6dc",
+    "contract_sha256": "d8881d53e34c7dc3eafde83be67614defe0c45feebef1b3c96f042ee76bb1a75",
     "audience": "lfc-staff-owner-summary-api",
     "capability": "staff.owner-summary.read"
   },
