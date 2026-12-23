@@ -71,7 +71,7 @@ def build(candidate,provider,out,mode,compiler=None,update_fixture=None,curl=Non
     with tempfile.TemporaryDirectory() as work:
         work=Path(work)
         if mode=="windows":(work/"fixture_update_config.hpp").write_text(cpp_source(update_fixture,"owner-windows"));flags+=["-I",str(work),"-I",str(native/"update"),"-I",str(native/"bench")]
-        subprocess.run([compiler,*flags,*[str(native/s) for s in src],*libraries,"-o",str(artifact)],cwd=work,check=True,timeout=120)
+        subprocess.run([compiler,*flags,*[str(native/s) for s in src],*libraries,"-o",str(artifact)],cwd=work,check=True,timeout=300 if mode=="windows" else 120)
     if mode=="windows" and artifact.read_bytes()[:2]!=b"MZ":raise ValueError("Not an EXE")
     print(sha256(artifact.read_bytes()).hexdigest(),artifact)
     return artifact
