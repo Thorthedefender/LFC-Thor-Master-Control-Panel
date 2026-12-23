@@ -133,6 +133,12 @@ class OwnerSessions:
         p,row,_=self._session(client,token,org,event,device,secret,scope)
         return p,row
 
+    def require_bench_check(self,client,token,org,event,device,secret,scope):
+        if scope not in ("owner.bench-check.read","owner.bench-check.queue"):
+            raise OwnerDenied("Unsupported bench check scope")
+        p,row,_=self._session(client,token,org,event,device,secret,scope)
+        return p,row
+
     def require_update_read(self,client,token,org,event,device,secret):
         _,row,_=self._session(client,token,org,event,device,secret,"owner.update.read")
         return row

@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.23 (Foundation59/current Staff28/Reg24, bound Level 0 registered-device administration and independent promotion simulation with explicit rollback baseline, existing disposable database lifecycle). Native Windows dev.18 and Master Android dev.16 exact-pinned to reviewed Owner23; existing bound and legacy scopes unchanged. Historical R14 clients remain separate. No live privileged access or production connections.
+**Development status:** Owner service dev.24 (Foundation60/current Staff29/Reg25, exact registered-device Level 0 bench-check review/queue, device administration, independent promotion simulation, and disposable database lifecycle). Native Windows dev.18 and Master Android dev.16 remain exact-pinned to reviewed Owner23 until their separately reviewed native integration; legacy scopes unchanged. Historical R14 clients remain separate. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -195,3 +195,5 @@ Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual 
 **015.09 — exact Foundation59/Staff28/Reg24 owner summary runtime:** existing owner session, proof, Level0, summary and update-status contracts stay unchanged. [Evidence](docs/transactions/015.09-ATTENDANCE_COMMON_RUNTIME.md).
 
 **015.10 — matched Owner23 native controls:** [Evidence](docs/transactions/015.10-EXACT_OWNER23_NATIVE_PINS.md). Master Windows18 and dedicated Android16 exact reviewed provider pin and unchanged bound-only semantics.
+
+**015.11 — bound-only early bench check:** [Evidence](docs/transactions/015.11-BOUND_BENCH_CHECK.md). Fresh owner queue proof, scoped exact manifest review, dedicated host-loopback TLS, durable audit and same-ID receipt reconciliation. No CI dispatch or release activation. Native integration follows.
