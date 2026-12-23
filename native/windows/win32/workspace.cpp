@@ -24,7 +24,7 @@ namespace lfc::owner {
 namespace {
 constexpr UINT Finished=WM_APP+1;
 enum Id{Origin=100,Org,Event,Device,Proof,Target,Operation,Argument,Command,Connect,Run,Approve,Execute,SignOut,Revoke,Remember,Load,Forget,Output,Import,NewOp,Category,Choice,PrepareBound,ImportBound};
-constexpr std::array<const wchar_t*,22> choices={L"List registered targets",L"Target health / version",L"Server and test host diagnostics",L"Server config preview (interval,timeout)",L"Server start preview",L"Server stop preview",L"Server restart preview",L"Application status",L"Application update preview (candidate SHA-256)",L"Database status",L"Database backup preview",L"Database restore preview (snapshot UUID)",L"Database migration preview (snapshot UUID)",L"Refresh owner session",L"Ecosystem summary (read-only)",L"Host updater status (read-only)",L"Check signed owner update offer",L"Stage signed owner TEST EXE",L"Create absent test database",L"Update synthetic fixture",L"Reset test database (backup)",L"Delete test database (backup)"};
+constexpr std::array<const wchar_t*,26> choices={L"List registered targets",L"Target health / version",L"Server and test host diagnostics",L"Server config preview (interval,timeout)",L"Server start preview",L"Server stop preview",L"Server restart preview",L"Application status",L"Application update preview (candidate SHA-256)",L"Database status",L"Database backup preview",L"Database restore preview (snapshot UUID)",L"Database migration preview (snapshot UUID)",L"Refresh owner session",L"Ecosystem summary (read-only)",L"Host updater status (read-only)",L"Check signed owner update offer",L"Stage signed owner TEST EXE",L"Create absent test database",L"Update synthetic fixture",L"Reset test database (backup)",L"Delete test database (backup)",L"List approved Master devices",L"Preview selected device change",L"List manual promotion targets",L"Preview selected promotion"};
 std::wstring widen(std::string_view text){
     if(text.empty())return {};
     int size=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text.data(),static_cast<int>(text.size()),nullptr,0);
@@ -58,6 +58,7 @@ struct Workspace {
             case 2:command_ids={1,7,8};break;
             case 3:command_ids={1,9,10,11,12,18,19,20,21};break;
             case 4:command_ids={15,16,17};break;
+            case 5:command_ids={22,23,24,25};break;
             default:command_ids.clear();
         }
         SendMessageW(get(Command),CB_RESETCONTENT,0,0);
@@ -70,7 +71,7 @@ struct Workspace {
     }
     void render_targets(){
         auto prior=selected_target();rendered_ids.clear();SendMessageW(get(Target),CB_RESETCONTENT,0,0);std::size_t selection=0;
-        constexpr std::array<std::string_view,5> kinds={"all","server","application","database","none"};
+        constexpr std::array<std::string_view,6> kinds={"all","server","application","database","none","none"};
         int c=category();if(c<0||c>=static_cast<int>(kinds.size()))return;
         for(const auto& row:presentation::filter(targets,kinds[static_cast<std::size_t>(c)])){
             const auto text=widen(row.name+" / "+row.kind);if(row.id==prior)selection=rendered_ids.size();
@@ -78,16 +79,17 @@ struct Workspace {
         }
         if(!rendered_ids.empty())SendMessageW(get(Target),CB_SETCURSEL,selection,0);
     }
-    bool choice_needed(){int id=command();return id==8||id==11||id==12||id==20||id==21;}
+    bool choice_needed(){int id=command();return id==8||id==11||id==12||id==20||id==21||id==23||id==25;}
+    std::string expected_argument_kind(){return command()==23?"device-admin":command()==25?"promotion":command()==8?"application":"database";}
     std::string selected_argument(){
-        if(!choice_needed()||!argument_fresh()||argument_target!=selected_target()||argument_kind!=(command()==8?"application":"database"))return {};
+        if(!choice_needed()||!argument_fresh()||argument_target!=selected_target()||argument_kind!=expected_argument_kind())return {};
         auto row=SendMessageW(get(Choice),CB_GETCURSEL,0,0);
         return row>=0&&static_cast<std::size_t>(row)<arguments.size()?arguments[static_cast<std::size_t>(row)].id:std::string{};
     }
     void render_arguments(){
         auto prior=selected_argument();SendMessageW(get(Choice),CB_RESETCONTENT,0,0);
         bool pick=choice_needed();ShowWindow(get(Choice),pick?SW_SHOW:SW_HIDE);ShowWindow(get(Argument),command()==3?SW_SHOW:SW_HIDE);
-        if(pick&&argument_fresh()&&argument_target==selected_target()&&argument_kind==(command()==8?"application":"database")){
+        if(pick&&argument_fresh()&&argument_target==selected_target()&&argument_kind==expected_argument_kind()){
             std::size_t selection=0;for(std::size_t i=0;i<arguments.size();++i){
                 auto label=widen(arguments[i].label);if(arguments[i].id==prior)selection=i;
                 SendMessageW(get(Choice),CB_ADDSTRING,0,reinterpret_cast<LPARAM>(label.c_str()));
@@ -116,7 +118,7 @@ struct Workspace {
         add(Revoke,L"BUTTON",L"Revoke test device",BS_PUSHBUTTON|WS_TABSTOP,306,191,165,26);
         add(Import,L"BUTTON",L"Import signed owner bench",BS_PUSHBUTTON|WS_TABSTOP,480,191,235,26);
         auto group=add(Category,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,12,313,145,200);
-        for(const auto* label: {L"Overview",L"Servers",L"Applications",L"Databases",L"Updates"})SendMessageW(group,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(label));
+        for(const auto* label: {L"Overview",L"Servers",L"Applications",L"Databases",L"Updates",L"Level 0 (bound)"})SendMessageW(group,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(label));
         SendMessageW(group,CB_SETCURSEL,0,0);
         add(Command,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP|WS_VSCROLL,165,313,337,200);
         render_commands();render_arguments();
@@ -132,7 +134,7 @@ struct Workspace {
         for(Id id:{Connect,Run,Approve,Execute,SignOut,Revoke,Forget,Origin,Org,Event,Device,Proof,Target,Operation,Argument,Command,Remember,Load,Import,NewOp,Category,Choice,PrepareBound,ImportBound})EnableWindow(get(id),!busy);
         if(bench_session||bound_profile){for(Id id:{Origin,Org,Event,Device,Remember,Load,Forget})EnableWindow(get(id),FALSE);}
         if(!busy){
-            EnableWindow(get(Run),owner&&owner->active()&&(!choice_needed()||!selected_argument().empty()));
+            EnableWindow(get(Run),owner&&owner->active()&&(command()<22||bound_profile)&&(!choice_needed()||!selected_argument().empty()));
             if(choice_needed())EnableWindow(get(Choice),owner&&owner->active()&&argument_fresh()&&!arguments.empty());
             EnableWindow(get(Approve),owner&&owner->can_approve()&&!pending_display.empty());
             EnableWindow(get(Execute),owner&&owner->can_execute()&&!pending_display.empty());
@@ -244,10 +246,11 @@ struct Workspace {
         int selection=command();
         if(selection==17&&MessageBoxW(window,L"Verify and stage the exact signed owner TEST EXE? No installation or execution.",L"Stage test package",MB_YESNO|MB_ICONQUESTION)!=IDYES)return;
         auto target=selected_target(),op=input(Operation),arg=choice_needed()?selected_argument():selection==3?input(Argument):std::string{};
-        if(choice_needed()&&arg.empty()){show(L"Read application or database status for the selected target first, then select an exact candidate or backup.");return;}
+        if(selection>=22&&!bound_profile){show(L"Level 0 requires registered IPv6 owner key profile.");return;}
+        if(choice_needed()&&arg.empty()){show(L"Read the owning status or Level 0 list first, then select an exact operation.");return;}
         if(((selection>=1&&selection<=12)||(selection>=18&&selection<=21))&&target.empty()){show(L"Select a registered target first.");return;}
         start([this,selection,target,op,arg]{if(!owner)throw std::runtime_error("Sign in required");Json value;
-            bool is_preview=(selection>=4&&selection<=6)||selection==8||(selection>=10&&selection<=12)||(selection>=18&&selection<=21);
+            bool is_preview=(selection>=4&&selection<=6)||selection==8||(selection>=10&&selection<=12)||(selection>=18&&selection<=21)||selection==23||selection==25;
             if(is_preview&&!owner->pending_blocks_new())pending_display.clear();
 
             switch(selection){
@@ -262,8 +265,16 @@ struct Workspace {
             case 10:clear_arguments();value=owner->database_preview(op,target,"backup",{});break;
             case 18:case 19:clear_arguments();value=owner->database_preview(op,target,selection==18?"create":"update",std::nullopt);break;
             case 11:case 12:case 20:case 21:if(!argument_fresh())throw std::runtime_error("Current backup selection expired");clear_arguments();value=owner->database_preview(op,target,selection==11?"restore":selection==12?"migrate":selection==20?"reset":"delete",arg);break;
+            case 22:case 24:{
+                clear_arguments();auto listing=selection==22?owner->device_admin_list():owner->promotion_list();
+                for(auto& row:listing.options)arguments.push_back({row.action+":"+row.target,row.label});
+                argument_kind=selection==22?"device-admin":"promotion";argument_target=target;argument_until=std::chrono::steady_clock::now()+std::chrono::seconds(30);return widen(listing.text);}
+            case 23:case 25:{
+                if(!argument_fresh())throw std::runtime_error("Level 0 selection expired");
+                auto separator=arg.find(':');if(separator==std::string::npos)throw std::invalid_argument("Invalid typed selection");
+                clear_arguments();value=owner->level0_preview(op,arg.substr(0,separator),arg.substr(separator+1));break;}
             case 13:value=owner->status();break;case 14:return widen(presentation::summary(owner->summary_status()));case 15:return widen(owner->update_status());case 16:return widen(check_update(false));case 17:return widen(check_update(true));default:throw std::invalid_argument("Select typed command");
-            }auto rendered=widen(encode_json(value));if(is_preview){pending_display=widen(owner->pending_summary());return pending_display;}return rendered;});
+            }auto rendered=widen(encode_json(value));if(is_preview){pending_display=widen(owner->pending_summary());return pending_display+((selection==23||selection==25)?L"\r\nExact reviewed plan:\r\n"+widen(encode_json(value.as<Object>().at("plan"))):L"");}return rendered;});
     }
 };
 LRESULT CALLBACK window_proc(HWND hwnd,UINT message,WPARAM wparam,LPARAM lparam){
@@ -275,7 +286,7 @@ LRESULT CALLBACK window_proc(HWND hwnd,UINT message,WPARAM wparam,LPARAM lparam)
         case WM_CREATE:w->layout();SetTimer(hwnd,1,500,nullptr);return 0;
         case WM_TIMER:if(!w->busy&&(w->bench_session||w->bound_profile)&&!w->profile_active()&&!w->expired_displayed){w->expired_displayed=true;w->pending_display.clear();w->owner.reset();w->recovery.reset();w->transport.reset();w->targets.clear();w->clear_arguments();w->render_targets();w->render_arguments();SetWindowTextW(w->get(Proof),L"");w->buttons();w->show(L"Signed owner test profile expired. Import a fresh profile.");}
             else if(!w->busy&&w->owner&&!w->owner->active()){w->pending_display.clear();w->owner.reset();w->recovery.reset();w->transport.reset();w->targets.clear();w->clear_arguments();w->render_targets();w->render_arguments();w->buttons();w->show(L"Owner session expired. Reconnect with a fresh proof and reconcile any retained exact operation.");}
-            else if(!w->busy&&!w->argument_target.empty()&&!w->argument_fresh()){w->clear_arguments();w->render_arguments();w->buttons();w->show(L"Owning resource report expired. Refresh status before selecting a candidate or backup.");}return 0;
+            else if(!w->busy&&!w->argument_kind.empty()&&!w->argument_fresh()){w->clear_arguments();w->render_arguments();w->buttons();w->show(L"Owning resource report expired. Refresh status before selecting a candidate or backup.");}return 0;
         case WM_COMMAND:
             if(HIWORD(wparam)==BN_CLICKED)w->do_command(static_cast<Id>(LOWORD(wparam)));
             else if(!w->busy&&HIWORD(wparam)==CBN_SELCHANGE){

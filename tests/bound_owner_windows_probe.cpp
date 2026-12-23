@@ -1,5 +1,7 @@
 #include "../native/windows/connector/bound_transport.hpp"
 #include "../native/windows/api/client.hpp"
+#include "../native/windows/api/operation_journal.hpp"
+#include "windows_level0_selection.hpp"
 #include <openssl/evp.h>
 #include <openssl/x509.h>
 #include <array>
@@ -42,8 +44,16 @@ public:
         bytes.resize(n);return bytes;
     }
 };
+class Journal final:public OperationJournal{
+    Scope scope_;std::string raw_;
+public:
+    explicit Journal(Scope scope):scope_(std::move(scope)){}
+    std::optional<Pending> read()override{return raw_.empty()?std::optional<Pending>{}:decode_record(raw_,scope_,"synthetic");}
+    void save(const Pending& p)override{raw_=encode_record(p,scope_,"synthetic");}
+};
 int main(int argc,char**argv){
-    if(argc!=2){return 2;}
+    if(argc!=2&&argc!=3){return 2;}
+    test_level0::run();
     std::string root=argv[1],proof=read(root+"/proof.txt"),raw=read(root+"/profile.json");
     auto profile=parse_bound_profile(raw,read(root+"/independent.txt"),hash,true);
     auto key=std::make_shared<TestKey>(read(root+"/test-private.der"),read(root+"/public.der"));
@@ -53,6 +63,35 @@ int main(int argc,char**argv){
     BoundDeviceTransport transport(profile,key,hash,spki_pin(profile.ca_der));
     OwnerClient client(transport,{profile.org,profile.event,profile.device},proof);
     client.enroll();client.open();assert(client.status().as<Object>().at("state").as<std::string>()=="verified");
-    assert(client.targets().as<Object>().at("targets").as<Array>().size()==3);client.sign_out();assert(!client.active());
-    std::cout<<"Actual C++ bound owner transport: TLS, exact signed challenge, scoped status and logout; wrong peer denied.\n";
+    assert(client.targets().as<Object>().at("targets").as<Array>().size()==3);
+    Journal journal({profile.org,profile.event,profile.device});client.attach_recovery(&journal);
+    auto choices=client.device_admin_list();assert(choices.options.size()==1&&choices.options[0].action=="add");
+    auto target=choices.options[0].target;
+    denied=false;try{client.level0_preview("11111111-1111-4111-8111-111111111111","add","22222222-2222-4222-8222-222222222222");}catch(...){denied=true;}assert(denied);
+    auto preview=client.level0_preview("11111111-1111-4111-8111-111111111111","add",target);
+    assert(preview.as<Object>().at("state").as<std::string>()=="previewed"&&client.pending_summary().find("SHA256")!=std::string::npos);
+    assert(client.approve().as<Object>().at("state").as<std::string>()=="approved");
+    assert(journal.read()->lane==Lane::device_admin);
+    assert(client.execute().as<Object>().at("state").as<std::string>()=="completed");
+    auto updated=client.device_admin_list();assert(updated.options.size()==1&&updated.options[0].target==target&&updated.options[0].action=="remove");
+    client.level0_preview("33333333-3333-4333-8333-333333333333","remove",target);client.approve();
+    assert(client.execute().as<Object>().at("state").as<std::string>()=="completed");
+    assert(client.device_admin_list().options.empty());
+    assert(!owner_path("/owner/v1/windows/orgs/"+profile.org+"/events/"+profile.event+"/devices/"+profile.device+"/device-admin-list"));
+    assert(bound_owner_path("/owner/v1/windows/orgs/"+profile.org+"/events/"+profile.event+"/devices/"+profile.device+"/device-admin-list"));
+    if(argc==3){
+        auto releases=client.promotion_list();assert(!releases.options.empty());
+        auto selected=releases.options.front();assert(selected.action=="promote");
+        client.level0_preview("44444444-4444-4444-8444-444444444444",selected.action,selected.target);
+        assert(client.pending_summary().find("SIMULATION")!=std::string::npos);
+        client.approve();assert(journal.read()->lane==Lane::promotion&&journal.read()->target==selected.target);
+        assert(client.execute().as<Object>().at("state").as<std::string>()=="completed");
+        auto after=client.promotion_list();bool found=false;
+        for(auto& row:after.options)if(row.target==selected.target&&row.action=="rollback"){
+            found=true;client.level0_preview("55555555-5555-4555-8555-555555555555",row.action,row.target);break;
+        }
+        assert(found);client.approve();assert(client.execute().as<Object>().at("state").as<std::string>()=="completed");
+    }
+    client.sign_out();assert(!client.active());
+    std::cout<<"Actual C++ bound owner transport: TLS, exact signed challenge, scoped status and logout; wrong peer, stale generation/eligibility/baseline and changed rollback preview denied.\n";
 }

@@ -85,7 +85,7 @@ BoundDeviceTransport::BoundDeviceTransport(BoundProfile p,std::shared_ptr<Device
 std::string BoundDeviceTransport::request(std::string_view path,std::string_view body,std::string_view proof,
     std::string_view challenge,std::string_view signature){
     if(!p_.active()||!proof_ok(proof)||body.empty()||body.size()>15000||
-       (path!="/owner-device/v1/challenge"&&!owner_path(path))||
+       (path!="/owner-device/v1/challenge"&&!bound_owner_path(path))||
        (challenge.empty()!=signature.empty())||(!challenge.empty()&&!hex64(challenge)))deny();
     if(!signature.empty())(void)decode64(signature,80);
     static Global global;std::unique_ptr<CURL,decltype(&curl_easy_cleanup)> c(curl_easy_init(),curl_easy_cleanup);if(!c)deny();

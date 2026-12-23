@@ -1,9 +1,9 @@
 {
   "provider": "LFC-Foundation",
-  "provider_version": "0.1.0-dev.52",
-  "provider_commit": "5f263251c47a77039ad7a410a8c33587ea27ee4d",
+  "provider_version": "0.1.0-dev.58",
+  "provider_commit": "45be7f6accbfbfdf6e13158c3f9a01918196ce2d",
   "files": {
-    "native/windows/connector/owner_device_proof.cpp": "580597aa885342729cc94f276db0b723516fca6bc6c14ccbabe980aef61323a1",
+    "native/windows/connector/owner_device_proof.cpp": "873cc2dc572596acf59d1cae4436eab708f331b9bd74a18fa97879f759da1fa8",
     "native/windows/connector/owner_device_proof.hpp": "d3647fa476b6e88d1a0911e361fb3359d3cc4948cf94069cc6b2f4bb15404a00"
   }
 }

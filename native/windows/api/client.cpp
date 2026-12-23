@@ -8,7 +8,7 @@ namespace lfc::owner {
 namespace {
 [[noreturn]] void deny(){throw std::invalid_argument("Owner scope, response or action denied");}
 std::int64_t now(){return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();}
-std::string lane_name(Lane lane){switch(lane){case Lane::server:return "server";case Lane::application:return "app";case Lane::database:return "db";}deny();}
+std::string lane_name(Lane lane){switch(lane){case Lane::server:return "server";case Lane::application:return "app";case Lane::database:return "db";case Lane::device_admin:return "device-admin";case Lane::promotion:return "promotion";}deny();}
 void require_id(std::string_view s){if(!uuid(s))deny();}
 std::string string_field(const Json& body,const char* key){return body.as<Object>().at(key).as<std::string>();}
 }
@@ -23,7 +23,7 @@ bool OwnerClient::active()const noexcept{return !session_.empty()&&now()<expiry_
 Json OwnerClient::call(std::string_view command,Object fields,bool protected_call){
     if(protected_call){if(!active())deny();fields.emplace("session",Json{session_});}
     auto route="/owner/v1/windows/orgs/"+scope_.org+"/events/"+scope_.event+"/devices/"+scope_.device+"/"+std::string(command);
-    if(!owner_path(route))deny();
+    if(!owner_path(route)&&!(transport_.bound_level0()&&bound_owner_path(route)))deny();
     auto request=encode_json(Json{fields});
     try{auto raw=transport_.post(route,request,proof_);wipe(request);return parse_json(raw);}
     catch(...){wipe(request);throw;}
@@ -47,7 +47,7 @@ void OwnerClient::validate_session(const Json& body){
     expiry_=limit;
 }
 Json OwnerClient::open(){
-    wipe(session_);pending_.reset();expiry_=0;if(journal_required_)journal_ready_=false;
+    wipe(session_);pending_.reset();level0_options_.clear();level0_report_.reset();options_until_={};expiry_=0;if(journal_required_)journal_ready_=false;
     auto body=call("session-open",{},false);
     session_=string_field(body,"session");expiry_=body.as<Object>().at("expires_at_epoch").as<std::int64_t>();
     if(session_.size()!=43||!valid_proof(session_)||expiry_<=now()||expiry_>now()+300){wipe(session_);expiry_=0;deny();}
@@ -57,7 +57,7 @@ Json OwnerClient::status(){auto value=call("session-status",{});validate_session
 Json OwnerClient::step_up(){auto value=call("step-up",{});if(string_field(value,"state")!="fresh"||value.as<Object>().at("owner_operations_enabled").as<bool>())deny();return value;}
 void OwnerClient::sign_out(bool revoke)noexcept{
     try{if(active())call(revoke?"revoke":"session-close",{});}catch(...){}
-    wipe(proof_);wipe(session_);expiry_=0;pending_.reset();
+    wipe(proof_);wipe(session_);expiry_=0;pending_.reset();level0_options_.clear();level0_report_.reset();options_until_={};
 }
 Json OwnerClient::summary_status(){
     auto body=call("summary-status",{});auto& root=body.as<Object>();
@@ -91,10 +91,10 @@ Json OwnerClient::server_config(std::string target,std::int64_t interval,std::in
 Json OwnerClient::application_status(std::string target){require_id(target);return call("app-status",{{"target_id",Json{target}}});}
 Json OwnerClient::database_status(std::string target){require_id(target);return call("db-status",{{"target_id",Json{target}}});}
 Json OwnerClient::preview(Lane lane,std::string operation,std::string target,Object fields){
-    require_id(operation);require_id(target);
+    require_id(operation);if(lane==Lane::promotion){if(!level0::promotion_target(target))deny();}else require_id(target);
     if(pending_blocks_new())deny();
     pending_.reset();
-    fields.emplace("operation_id",Json{operation});fields.emplace("target_id",Json{target});
+    fields.emplace("operation_id",Json{operation});fields.emplace(lane==Lane::promotion?"target":"target_id",Json{target});
     auto body=call(lane_name(lane)+"-preview",fields);
     auto digest=string_field(body,"digest"),state=string_field(body,"state");
     auto& obj=body.as<Object>();
@@ -107,7 +107,18 @@ Json OwnerClient::preview(Lane lane,std::string operation,std::string target,Obj
     auto generation=lane==Lane::server?obj.at("before_generation").as<std::int64_t>():-1;
     if(lane==Lane::server&&generation<0)deny();
     auto actor=string_field(body,"actor_id");require_id(actor);
-    auto action=lane==Lane::server?obj.at("action").as<std::string>():lane==Lane::application?"Update "+obj.at("candidate_sha256").as<std::string>():
+    std::string reviewed;
+    if(lane==Lane::device_admin||lane==Lane::promotion){
+        if(!level0_report_)deny();
+        auto expected=lane==Lane::device_admin?*level0_report_:level0::promotion_before_vector(*level0_report_);
+        if(encode_json(obj.at("before"))!=encode_json(expected))deny();
+        auto wanted=lane==Lane::device_admin?fields.at("action").as<std::string>():fields.at("direction").as<std::string>();
+        for(auto& choice:level0_options_)if(choice.target==target&&choice.action==wanted){
+            reviewed=lane==Lane::device_admin?level0::review_device(obj.at("plan"),choice):level0::review_promotion(obj.at("plan"),choice);break;
+        }
+        level0_options_.clear();level0_report_.reset();options_until_={};if(reviewed.empty())deny();
+    }
+    auto action=!reviewed.empty()?reviewed:lane==Lane::server?obj.at("action").as<std::string>():lane==Lane::application?"Update "+obj.at("candidate_sha256").as<std::string>():
         "Database "+obj.at("plan").as<Object>().at("kind").as<std::string>()+" snapshot "+encode_json(obj.at("plan").as<Object>().at("snapshot_id"));
     auto summary="Test operation: "+action+"\nTarget: "+target+"\nOperation: "+operation+"\nDigest: "+digest+
         "\nPreview expiry: "+std::to_string(obj.at("expires_at_epoch").as<std::int64_t>())+
@@ -127,9 +138,47 @@ Json OwnerClient::database_preview(std::string op,std::string target,std::string
     if(kind=="backup"||kind=="create"||kind=="update"){if(snapshot)deny();}else if(kind=="restore"||kind=="migrate"||kind=="reset"||kind=="delete"){if(!snapshot||!uuid(*snapshot))deny();}else deny();
     return preview(Lane::database,op,target,{{"kind",Json{kind}},{"snapshot_id",snapshot?Json{*snapshot}:Json{nullptr}}});
 }
+level0::Listing OwnerClient::device_admin_list(){
+    level0_options_.clear();level0_report_.reset();options_until_={};
+    if(!transport_.bound_level0())deny();
+    auto report=call("device-admin-list",{});
+    auto out=level0::devices(report,scope_.device);
+    level0_report_=std::move(report);level0_options_=out.options;options_until_=std::chrono::steady_clock::now()+std::chrono::seconds(30);return out;
+}
+level0::Listing OwnerClient::promotion_list(){
+    level0_options_.clear();level0_report_.reset();options_until_={};
+    if(!transport_.bound_level0())deny();
+    auto report=call("promotion-list",{});
+    auto out=level0::promotions(report);
+    level0_report_=std::move(report);level0_options_=out.options;options_until_=std::chrono::steady_clock::now()+std::chrono::seconds(30);return out;
+}
+Json OwnerClient::level0_preview(std::string op,std::string action,std::string target){
+    if(!transport_.bound_level0()||!journal_required_||!journal_ready_||std::chrono::steady_clock::now()>=options_until_)deny();
+    const bool device=action=="add"||action=="remove";
+    if(!device&&action!="promote"&&action!="rollback")deny();
+    if(pending_blocks_new())deny();
+    std::optional<level0::Selection> selected;
+    for(auto& row:level0_options_)if(row.action==action&&row.target==target)selected=row;
+    if(!selected||!level0_report_)deny();
+    auto selected_report=*level0_report_;
+    // Consume the original selection before I/O. A changed/unavailable listing
+    // requires a new explicit selection, never silently upgrades the plan.
+    auto deadline=options_until_;level0_options_.clear();level0_report_.reset();options_until_={};pending_.reset();
+    auto fresh_report=call(device?"device-admin-list":"promotion-list",{});
+    auto fresh=device?level0::devices(fresh_report,scope_.device):level0::promotions(fresh_report);
+    if(encode_json(fresh_report)!=encode_json(selected_report))deny();
+    bool exact=false;
+    for(auto& row:fresh.options)if(row.action==action&&row.target==target&&
+        encode_json(row.expected)==encode_json(selected->expected))exact=true;
+    if(!exact||std::chrono::steady_clock::now()>=deadline)deny();
+    level0_options_.push_back(*selected);level0_report_=std::move(fresh_report);
+    try{return preview(device?Lane::device_admin:Lane::promotion,op,target,{{device?"action":"direction",Json{action}}});}
+    catch(...){level0_options_.clear();level0_report_.reset();options_until_={};throw;}
+}
 Json OwnerClient::transition(std::string_view command){
     if(!active()||!pending_||!recovery_available())deny();
     auto& p=*pending_;
+    if((p.lane==Lane::device_admin||p.lane==Lane::promotion)&&!transport_.bound_level0())deny();
     if(command=="approve"&&p.state!="previewed"&&p.state!="approval-uncertain")deny();
     if(command=="execute"&&p.state!="approved"&&p.state!="uncertain"&&p.state!="completed"&&p.state!="failed"&&p.state!="unknown")deny();
     const auto uncertain=command=="execute"?"uncertain":"approval-uncertain";

@@ -1,12 +1,14 @@
 #pragma once
 #include "json.hpp"
 #include "transport.hpp"
+#include "level0.hpp"
+#include <chrono>
 #include <string>
 #include <optional>
 
 namespace lfc::owner {
 struct Scope {std::string org,event,device;};
-enum class Lane {server,application,database};
+enum class Lane {server,application,database,device_admin,promotion};
 struct Pending {Lane lane;std::string operation,target,digest,state,actor,summary;std::int64_t before_generation=-1;};
 class OperationJournal {
 public:
@@ -22,6 +24,9 @@ class OwnerClient final {
     std::optional<Pending> pending_;
     OperationJournal* journal_=nullptr;
     bool journal_required_=false,journal_ready_=false;
+    std::vector<level0::Selection> level0_options_;
+    std::optional<Json> level0_report_;
+    std::chrono::steady_clock::time_point options_until_{};
     Json call(std::string_view command,Object fields,bool protected_call=true);
     Json preview(Lane lane,std::string operation,std::string target,Object fields);
     Json transition(std::string_view command);
@@ -51,6 +56,9 @@ public:
     Json server_preview(std::string op,std::string target,std::string action);
     Json application_preview(std::string op,std::string target,std::string sha);
     Json database_preview(std::string op,std::string target,std::string kind,std::optional<std::string> snapshot);
+    level0::Listing device_admin_list();
+    level0::Listing promotion_list();
+    Json level0_preview(std::string op,std::string action,std::string target);
     Json approve();
     Json execute();
     bool active()const noexcept;

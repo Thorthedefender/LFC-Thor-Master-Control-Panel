@@ -15,6 +15,7 @@ public final class OwnerClient {
     private long expiry;
     private volatile Pending pending;
     private OwnerOperationJournal recovery;
+    private Level0Choices.Selection level0Selection;
     private boolean recoveryRequired,recoveryReady=true;
     private static final class Pending {
         final String lane,operation,target,digest,actor,summary;
@@ -73,7 +74,7 @@ public final class OwnerClient {
     private Map<String,Object> call(String command,Map<String,Object> data)throws IOException{return call(command,data,true);}
     public Map<String,Object> enroll()throws IOException{Map<String,Object> r=call("enroll",fields(),false);if(!"enrolled".equals(text(r,"state")))throw denied();return r;}
     public Map<String,Object> open()throws IOException{
-        session=null;pending=null;expiry=0;
+        session=null;pending=null;level0Selection=null;expiry=0;
         if(recoveryRequired)recoveryReady=false;
         Map<String,Object> row=call("session-open",fields(),false);
         session=text(row,"session");expiry=integer(row,"expires_at_epoch");
@@ -90,7 +91,7 @@ public final class OwnerClient {
     public boolean close(boolean revoke){
         boolean confirmed=false;
         try{if(active()){Map<String,Object> r=call(revoke?"revoke":"session-close",fields());confirmed=(revoke?"revoked":"closed").equals(text(r,"state"));}}
-        catch(Exception ignored){}finally{proof=null;session=null;expiry=0;pending=null;}
+        catch(Exception ignored){}finally{proof=null;session=null;expiry=0;pending=null;level0Selection=null;}
         return confirmed;
     }
     public Map<String,Object> summaryStatus()throws IOException{
@@ -154,8 +155,38 @@ public final class OwnerClient {
         if("backup".equals(kind)||"create".equals(kind)||"update".equals(kind)){if(snapshot!=null)throw denied();}else if("restore".equals(kind)||"migrate".equals(kind)||"reset".equals(kind)||"delete".equals(kind))OwnerTransport.id(snapshot);else throw denied();
         return preview("db",op,target,fields("kind",kind,"snapshot_id",snapshot));
     }
+    public boolean boundLevel0(){return transport instanceof BoundOwnerTransport;}
+    private boolean level0Recovery(){return recoveryRequired&&recoveryReady&&recovery!=null;}
+    public java.util.List<OwnerPresentation.Choice> level0List(String lane)throws IOException{
+        if(!boundLevel0()||!lane.matches("device-admin|promotion"))throw denied();
+        level0Selection=null;
+        Level0Choices.Selection selected=Level0Choices.parse(lane,call(lane+"-list",fields()),device,clock.getAsLong());
+        level0Selection=selected;return selected.choices();
+    }
+    public Map<String,Object> level0Preview(String lane,String op,String choice)throws IOException{
+        if(!boundLevel0()||!level0Recovery()||!canStartNew()||level0Selection==null||!lane.equals(level0Selection.lane))throw denied();
+        OwnerTransport.id(op);
+        Level0Choices.Selection prior=level0Selection;level0Selection=null;
+        Level0Choices.Option selected=prior.require(choice,clock.getAsLong());
+        Level0Choices.Selection fresh=Level0Choices.parse(lane,call(lane+"-list",fields()),device,clock.getAsLong());
+        if(!prior.report.equals(fresh.report)||!selected.equals(fresh.require(choice,clock.getAsLong())))throw denied();
+        if(recoveryRequired&&pending!=null&&pending.state.matches("completed|failed"))recovery.settled(pending.record(pending.state));
+        pending=null;
+        Map<String,Object> data=lane.equals("promotion")?fields("operation_id",op,"target",selected.target,"direction",selected.action):
+            fields("operation_id",op,"target_id",selected.target,"action",selected.action);
+        stepUp();
+        Map<String,Object> row=call(lane+"-preview",data);String digest=hash(text(row,"digest"));long deadline=integer(row,"expires_at_epoch");
+        if(!"previewed".equals(text(row,"state"))||!op.equals(text(row,"operation_id"))||!selected.target.equals(text(row,"target_id"))||!scope(row)||deadline<=clock.getAsLong())throw denied();
+        Level0Choices.checkBefore(fresh,row);
+        String plan=Level0Choices.review(selected,row);
+        String summary="Synthetic Level 0 only: "+plan+"\nTarget: "+selected.target+"\nOperation: "+op+"\nDigest: "+digest+"\nPreview expiry (UTC epoch): "+deadline;
+        if(summary.length()>4096)throw denied();
+        pending=new Pending(lane,op,selected.target,digest,OwnerTransport.id(text(row,"actor_id")),summary,-1);
+        return row;
+    }
     private Map<String,Object> transition(String command)throws IOException{
         if(pending==null||!recoveryAvailable())throw denied();Pending p=pending;
+        if(p.lane.matches("device-admin|promotion")&&(!boundLevel0()||!level0Recovery()))throw denied();
         boolean approving="approve".equals(command);
         if(approving?!p.state.matches("previewed|approval-uncertain"):!p.state.matches("approved|uncertain|completed|failed|unknown"))throw denied();
         String uncertain=approving?"approval-uncertain":"uncertain";

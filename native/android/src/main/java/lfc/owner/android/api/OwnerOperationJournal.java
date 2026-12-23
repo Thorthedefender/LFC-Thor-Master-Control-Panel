@@ -32,12 +32,13 @@ public final class OwnerOperationJournal {
         public final String lane,operation,target,digest,actor,summary,state;
         public final long generation;
         public Record(String lane,String operation,String target,String digest,String actor,String summary,long generation,String state)throws IOException{
-            if(lane==null||!lane.matches("server|app|db")||digest==null||!digest.matches("[a-f0-9]{64}")||
-               state==null||!state.matches("approval-uncertain|approved|uncertain|unknown|completed|failed")||summary==null||summary.isEmpty()||summary.length()>2048||
+            if(lane==null||!lane.matches("server|app|db|device-admin|promotion")||digest==null||!digest.matches("[a-f0-9]{64}")||
+               state==null||!state.matches("approval-uncertain|approved|uncertain|unknown|completed|failed")||summary==null||summary.isEmpty()||summary.length()>4096||
                generation< -1||("server".equals(lane)?generation<0:generation!=-1))throw new IOException("Invalid owner journal record");
-            this.lane=lane;this.operation=id(operation);this.target=id(target);this.actor=id(actor);this.digest=digest;this.summary=summary;this.generation=generation;this.state=state;
+            this.lane=lane;this.operation=id(operation);this.target=target(lane,target);this.actor=id(actor);this.digest=digest;this.summary=summary;this.generation=generation;this.state=state;
             if(!summary.contains("Operation: "+operation)||!summary.contains("Target: "+target)||!summary.contains("Digest: "+digest))throw new IOException("Owner recovery summary mismatch");
         }
+        private static String target(String lane,String value)throws IOException{try{return lane.equals("promotion")?Level0Choices.target(value):id(value);}catch(RuntimeException invalid){throw new IOException("Invalid owner journal target");}}
         private static String id(String s)throws IOException{try{return OwnerTransport.id(s);}catch(RuntimeException invalid){throw new IOException("Invalid owner journal identity");}}
         Record state(String next)throws IOException{return new Record(lane,operation,target,digest,actor,summary,generation,next);}
         Map<String,Object> data(){
