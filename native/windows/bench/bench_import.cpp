@@ -102,6 +102,8 @@ std::string confirm(HWND parent,std::string_view preview){
 }
 std::int64_t wall_seconds() noexcept{return std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();}
 std::int64_t monotonic_millis() noexcept{return static_cast<std::int64_t>(GetTickCount64());}
+std::string choose_public_profile_file(HWND parent){return selected_file(parent);}
+std::string confirm_public_fingerprint(HWND parent,std::string_view fingerprint){return confirm(parent,fingerprint);}
 std::shared_ptr<BenchTls> import_profile(HWND parent,std::string_view audience){
     auto raw=selected_file(parent);if(raw.empty())return {};
     CngProfile crypto;auto preview=preview_fingerprint(raw,crypto);
