@@ -197,6 +197,7 @@ class RegisteredOwnerLogin:
         self.clock,self.tick=clock,tick
         self.devices={d.device_id:d for d in devices}
         self.pending={};self.tokens={};self.lock=RLock();self.active=True
+        self.wake_actions=None;self._wake_recheck=None
         contract=json.loads(files("lfc_owner.identity").joinpath("owner-registered-login-v1.json").read_text())
         need(contract=={"version":"1.0.0","profile":"test","issuer":ISSUER,"realm":"owner","client_audiences":CLIENTS,
             "route":"/owner-login/v1/{client}/devices/{device_id}/{command}",
@@ -213,6 +214,19 @@ class RegisteredOwnerLogin:
     def reopen(cls,config,root,expected_profile_sha,*,clock=time,tick=monotonic):
         root,value,records=read_registered_profile(root,expected_profile_sha)
         return cls(config,root,value["actor"],value["subject"],value["org"],value["event"],records,expected_profile_sha,clock=clock,tick=tick)
+
+    def configure_wake(self,actions,recheck):
+        from ..level0.wake_actions import BenchCheckActions
+        with self.lock:
+            need(self.active and self.wake_actions is None and not self.pending and not self.tokens
+                 and type(actions) is BenchCheckActions and (actions.org,actions.event)==(self.org,self.event)
+                 and callable(recheck))
+            recheck()
+            self.wake_actions=actions;self._wake_recheck=recheck
+
+    def require_wake(self):
+        need(self.active and self.wake_actions is not None and self._wake_recheck is not None)
+        self._wake_recheck()
 
     def resolve(self,issuer,subject):
         if self.active and (issuer,subject)==(ISSUER,self.subject):
@@ -296,8 +310,13 @@ class RegisteredOwnerLogin:
             key=serialization.load_der_public_key(row.public_key_der)
             try:key.verify(signature,pending.challenge.message,ec.ECDSA(hashes.SHA256()))
             except (InvalidSignature,ValueError):raise OwnerDenied("Registered synthetic owner login denied") from None
+            scopes=SCOPES
+            if self.wake_actions is not None:
+                self.require_wake()
+                from .registered_wake import SCOPES as WAKE_SCOPES
+                scopes+=" "+" ".join(WAKE_SCOPES)
             need(self._mfa(password,otp))
-            token=self.issuers[client].issue(self.subject,SCOPES)
+            token=self.issuers[client].issue(self.subject,scopes)
             claim=self.issuers[client].inspect(token)
             need(claim.get("active") is True)
             now,expires=claim["iat"],claim["exp"]

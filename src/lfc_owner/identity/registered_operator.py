@@ -1,4 +1,5 @@
 """Explicit local TEST provisioning and standalone registered status listener."""
+from contextlib import nullcontext
 from base64 import b32encode,b64decode,b64encode
 from getpass import getpass
 from hashlib import sha256
@@ -113,16 +114,24 @@ def serve(args,config):
     try:
         updates=load_fixture_config(args.test_update_status_config)
         need((updates.org,updates.event)==(login.org,login.event))
-        provider=OwnerIdentityProvider(login.sessions,updates=updates)
-        bound=BoundOwnerProvider(config,provider,tuple(login.devices.values()))
-        with BoundOwnerServer(config,args.test_device_bind_ipv6,args.port,policy,bound,login=login) as server:
-            print(json.dumps({"service":"LFC-Thor-Master-Control-Panel","host":server.bind,"port":server.server_port,
-                "profile":"test","mode":"registered-status-only","registered_profile_sha256":login.profile_sha,
-                "certificate_sha256":args.registered_tls_cert_sha256,"org_id":login.org,"event_id":login.event,
-                "transport":"https","production_authorized":False},sort_keys=True),flush=True)
-            def stop(_signum,_frame):raise KeyboardInterrupt
-            signal.signal(signal.SIGTERM,stop)
-            try:server.serve_forever(poll_interval=.1)
-            except KeyboardInterrupt:pass
+        wake=nullcontext(None)
+        if args.registered_wake_config is not None:
+            from .registered_wake import open_wake
+            wake=open_wake(config,login,args.test_update_status_config,args.registered_status_config_sha256,
+                           args.registered_wake_config,args.registered_wake_config_sha256,args.registered_wake_ca_sha256,
+                           args.registered_wake_ledger)
+        with wake as actions:
+            provider=OwnerIdentityProvider(login.sessions,updates=updates)
+            bound=BoundOwnerProvider(config,provider,tuple(login.devices.values()))
+            if actions is not None:bound.configure_bench_check(actions)
+            with BoundOwnerServer(config,args.test_device_bind_ipv6,args.port,policy,bound,login=login) as server:
+                print(json.dumps({"service":"LFC-Thor-Master-Control-Panel","host":server.bind,"port":server.server_port,
+                    "profile":"test","mode":"registered-status-with-test-check" if actions is not None else "registered-status-only","registered_profile_sha256":login.profile_sha,
+                    "certificate_sha256":args.registered_tls_cert_sha256,"org_id":login.org,"event_id":login.event,
+                    "transport":"https","production_authorized":False},sort_keys=True),flush=True)
+                def stop(_signum,_frame):raise KeyboardInterrupt
+                signal.signal(signal.SIGTERM,stop)
+                try:server.serve_forever(poll_interval=.1)
+                except KeyboardInterrupt:pass
         return 0
     finally:login.close()
