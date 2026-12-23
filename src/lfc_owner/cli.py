@@ -24,11 +24,32 @@ def main():
     parser.add_argument("--test-device-bind-ipv6")
     parser.add_argument("--test-device-tls-cert",type=Path)
     parser.add_argument("--test-device-tls-key",type=Path)
-    parser.add_argument("command", choices=("doctor", "serve", "owner-fixture", "owner-device-fixture"))
+    parser.add_argument("--registered-profile-root",type=Path)
+    parser.add_argument("--registered-profile-sha256")
+    parser.add_argument("--registered-tls-cert-sha256")
+    parser.add_argument("--registered-inventory",type=Path)
+    parser.add_argument("--registered-org")
+    parser.add_argument("--registered-event")
+    parser.add_argument("--confirm-new-registered-test",action="store_true")
+    parser.add_argument("command", choices=("doctor", "serve", "owner-fixture", "owner-device-fixture","owner-registered-provision","owner-registered-status"))
     args = parser.parse_args()
     device_options=(args.test_device_inventory,args.test_device_bind_ipv6,args.test_device_tls_cert,args.test_device_tls_key)
     device_mode=args.command=="owner-device-fixture"
-    if (device_mode and not all(device_options)) or (not device_mode and any(device_options)):
+    registered_mode=args.command=="owner-registered-status"
+    provision_mode=args.command=="owner-registered-provision"
+    registered_options=(args.registered_profile_root,args.registered_profile_sha256,args.registered_tls_cert_sha256,
+                        args.registered_inventory,args.registered_org,args.registered_event,args.confirm_new_registered_test)
+    if registered_mode:
+        if (args.test_device_inventory is not None or not all(device_options[1:]) or
+            not all(registered_options[:3]) or any(registered_options[3:]) or args.test_update_status_config is None or
+            any((args.test_tls_cert,args.test_tls_key,args.test_summary_config,args.test_proof_directory)) or args.port<=0):
+            parser.error("Explicit registered TEST profile, ULA, fixed port, certificate pin and status gateway required.")
+    elif provision_mode:
+        if (any(device_options) or not args.registered_profile_root or not all(registered_options[3:]) or
+            any(registered_options[1:3]) or any((args.test_tls_cert,args.test_tls_key,args.test_summary_config,
+                                                 args.test_update_status_config,args.test_proof_directory)) or args.port!=0):
+            parser.error("Explicit new local TEST profile and approved device inventory required.")
+    elif ((device_mode and not all(device_options)) or (not device_mode and any(device_options)) or any(registered_options)):
         parser.error("Device fixture requires explicit local inventory, IPv6 bind and separate TLS certificate/key.")
     if not 0 <= args.port <= 65535:
         parser.error("Port outside local range.")
@@ -39,6 +60,9 @@ def main():
             from .runtime import OwnerRuntime
             from .http_server import LocalServer
             config = load_config(args.config)
+            if provision_mode or registered_mode:
+                from .identity.registered_operator import provision,serve
+                return provision(args,config) if provision_mode else serve(args,config)
             runtime = OwnerRuntime(config)
             try:
                 if not runtime.start()["ready"]:
