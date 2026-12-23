@@ -24,7 +24,7 @@ namespace lfc::owner {
 namespace {
 constexpr UINT Finished=WM_APP+1;
 enum Id{Origin=100,Org,Event,Device,Proof,Target,Operation,Argument,Command,Connect,Run,Approve,Execute,SignOut,Revoke,Remember,Load,Forget,Output,Import,NewOp,Category,Choice,PrepareBound,ImportBound};
-constexpr std::array<const wchar_t*,26> choices={L"List registered targets",L"Target health / version",L"Server and test host diagnostics",L"Server config preview (interval,timeout)",L"Server start preview",L"Server stop preview",L"Server restart preview",L"Application status",L"Application update preview (candidate SHA-256)",L"Database status",L"Database backup preview",L"Database restore preview (snapshot UUID)",L"Database migration preview (snapshot UUID)",L"Refresh owner session",L"Ecosystem summary (read-only)",L"Host updater status (read-only)",L"Check signed owner update offer",L"Stage signed owner TEST EXE",L"Create absent test database",L"Update synthetic fixture",L"Reset test database (backup)",L"Delete test database (backup)",L"List approved Master devices",L"Preview selected device change",L"List manual promotion targets",L"Preview selected promotion"};
+constexpr std::array<const wchar_t*,27> choices={L"List registered targets",L"Target health / version",L"Server and test host diagnostics",L"Server config preview (interval,timeout)",L"Server start preview",L"Server stop preview",L"Server restart preview",L"Application status",L"Application update preview (candidate SHA-256)",L"Database status",L"Database backup preview",L"Database restore preview (snapshot UUID)",L"Database migration preview (snapshot UUID)",L"Refresh owner session",L"Ecosystem summary (read-only)",L"Host updater status (read-only)",L"Check signed owner update offer",L"Stage signed owner TEST EXE",L"Create absent test database",L"Update synthetic fixture",L"Reset test database (backup)",L"Delete test database (backup)",L"List approved Master devices",L"Preview selected device change",L"List manual promotion targets",L"Preview selected promotion",L"Review earlier approved-CI bench check"};
 std::wstring widen(std::string_view text){
     if(text.empty())return {};
     int size=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text.data(),static_cast<int>(text.size()),nullptr,0);
@@ -58,7 +58,7 @@ struct Workspace {
             case 2:command_ids={1,7,8};break;
             case 3:command_ids={1,9,10,11,12,18,19,20,21};break;
             case 4:command_ids={15,16,17};break;
-            case 5:command_ids={22,23,24,25};break;
+            case 5:command_ids={22,23,24,25,26};break;
             default:command_ids.clear();
         }
         SendMessageW(get(Command),CB_RESETCONTENT,0,0);
@@ -136,6 +136,9 @@ struct Workspace {
         if(!busy){
             EnableWindow(get(Run),owner&&owner->active()&&(command()<22||bound_profile)&&(!choice_needed()||!selected_argument().empty()));
             if(choice_needed())EnableWindow(get(Choice),owner&&owner->active()&&argument_fresh()&&!arguments.empty());
+            const bool bench_check=owner&&owner->bench_check_pending();
+            if(bench_check&&(owner->pending_blocks_new()||input(Operation).empty()))SetWindowTextW(get(Operation),widen(owner->pending_operation()).c_str());
+            SetWindowTextW(get(Execute),bench_check?L"Queue / reconcile exact":L"Execute / reconcile exact");
             EnableWindow(get(Approve),owner&&owner->can_approve()&&!pending_display.empty());
             EnableWindow(get(Execute),owner&&owner->can_execute()&&!pending_display.empty());
             EnableWindow(get(Revoke),owner!=nullptr);
@@ -236,10 +239,12 @@ struct Workspace {
         }
         if(id==Approve||id==Execute){
             if(pending_display.empty()){show(L"Select and preview an exact typed operation first.");return;}
-            auto question=(id==Approve?std::wstring(L"Approve the exact test operation below?\r\n"):std::wstring(L"Execute or reconcile this exact approved test operation?\r\n"))+pending_display;
+            const bool bench_check=owner&&owner->bench_check_pending();
+            if(bench_check&&id==Approve)return;
+            auto question=(bench_check?std::wstring(L"Queue or reconcile this exact earlier ordinary approved-CI bench check? No activation or Actions dispatch authorization.\r\n"):id==Approve?std::wstring(L"Approve the exact test operation below?\r\n"):std::wstring(L"Execute or reconcile this exact approved test operation?\r\n"))+pending_display;
             if(MessageBoxW(window,question.c_str(),L"Separate owner decision",MB_YESNO|MB_ICONQUESTION)!=IDYES)return;
             start([this,id]{if(!owner)throw std::runtime_error("Sign in required");if(id==Approve)owner->step_up();
-                try{auto result=id==Approve?owner->approve():owner->execute();pending_display=widen(owner->pending_summary());if(id==Execute)clear_arguments();return pending_display+L"\r\n"+widen(encode_json(result));}
+                try{auto result=owner->bench_check_pending()?owner->bench_check_queue():id==Approve?owner->approve():owner->execute();pending_display=widen(owner->pending_summary());if(id==Execute)clear_arguments();return pending_display+(owner->bench_check_pending()?L"\r\nQueue receipt only; no activation or Actions dispatch authorized.":L"")+L"\r\n"+widen(encode_json(result));}
                 catch(...){pending_display=widen(owner->pending_summary());throw;}});return;
         }
         if(id!=Run)return;
@@ -250,7 +255,7 @@ struct Workspace {
         if(choice_needed()&&arg.empty()){show(L"Read the owning status or Level 0 list first, then select an exact operation.");return;}
         if(((selection>=1&&selection<=12)||(selection>=18&&selection<=21))&&target.empty()){show(L"Select a registered target first.");return;}
         start([this,selection,target,op,arg]{if(!owner)throw std::runtime_error("Sign in required");Json value;
-            bool is_preview=(selection>=4&&selection<=6)||selection==8||(selection>=10&&selection<=12)||(selection>=18&&selection<=21)||selection==23||selection==25;
+            bool is_preview=(selection>=4&&selection<=6)||selection==8||(selection>=10&&selection<=12)||(selection>=18&&selection<=21)||selection==23||selection==25||selection==26;
             if(is_preview&&!owner->pending_blocks_new())pending_display.clear();
 
             switch(selection){
@@ -273,6 +278,7 @@ struct Workspace {
                 if(!argument_fresh())throw std::runtime_error("Level 0 selection expired");
                 auto separator=arg.find(':');if(separator==std::string::npos)throw std::invalid_argument("Invalid typed selection");
                 clear_arguments();value=owner->level0_preview(op,arg.substr(0,separator),arg.substr(separator+1));break;}
+            case 26:{auto request=owner->bench_check_pending()&&owner->pending_blocks_new()?owner->pending_operation():op;value=owner->bench_check_review(request);break;}
             case 13:value=owner->status();break;case 14:return widen(presentation::summary(owner->summary_status()));case 15:return widen(owner->update_status());case 16:return widen(check_update(false));case 17:return widen(check_update(true));default:throw std::invalid_argument("Select typed command");
             }auto rendered=widen(encode_json(value));if(is_preview){pending_display=widen(owner->pending_summary());return pending_display+((selection==23||selection==25)?L"\r\nExact reviewed plan:\r\n"+widen(encode_json(value.as<Object>().at("plan"))):L"");}return rendered;});
     }

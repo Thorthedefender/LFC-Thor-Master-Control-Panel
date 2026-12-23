@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.24 (Foundation60/current Staff29/Reg25, exact registered-device Level 0 bench-check review/queue, device administration, independent promotion simulation, and disposable database lifecycle). Native Windows dev.18 and Master Android dev.16 remain exact-pinned to reviewed Owner23 until their separately reviewed native integration; legacy scopes unchanged. Historical R14 clients remain separate. No live privileged access or production connections.
+**Development status:** Owner service dev.24 (Foundation60/current Staff29/Reg25, exact registered-device Level 0 bench-check review/queue, device administration, independent promotion simulation, and disposable database lifecycle). Native Windows dev.19 and Master Android dev.17 consume exact reviewed Owner24 and Foundation60 registered-device proof; legacy scopes unchanged. Historical R14 clients remain separate. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -13,6 +13,30 @@ Owner-only management of LFC server, application and database systems. Thor conf
 [Build/scope plan](docs/BUILD_SCOPE_PLAN.md) | [Initial scope](docs/transactions/000-SCOPE.md) | [Owner amendment](docs/transactions/000.01-NATIVE_MANAGEMENT.md) | [Operating charter](https://github.com/Thorthedefender/LFC-Foundation/blob/main/docs/LFC_DOT_OPERATING_CHARTER.md)
 
 Follow Rules 1/1.1 and modular source, synthetic fixtures, exact upstream pins, local tests, reviewed changes and rollback evidence. Thor retains final product authority.
+
+## Current local Round 2 native build (Owner24 / Windows19 / Android17)
+
+Use the independently signed Foundation dev.60 candidate from exact source
+`3778ff94afa92e5833d7b89a97939f2959c2dfd1` and reviewed Owner24 source
+`86b5ec186dc068ec1b80c7ba355b7f891085307d`. The native build scripts validate
+the exact owner package and bound contract pins in config before compiling.
+
+```sh
+python scripts/build.py --output-dir dist/owner
+python scripts/build_windows.py --candidate /path/to/foundation-dev60 --provider dist/owner/lfc-thor-master-control-panel-0.1.0-dev.24.pyz --output-dir dist/win --mode windows --compiler /verified/llvm-mingw/bin/x86_64-w64-mingw32-clang++ --curl /path/to/verified-static-curl
+python scripts/build_android.py --candidate /path/to/foundation-dev60 --provider dist/owner/lfc-thor-master-control-panel-0.1.0-dev.24.pyz --output-dir dist/android --mode apk --sdk /verified/android-sdk
+python tests/bound_bench_check.py /path/to/foundation-dev60
+python tests/bound_bench_check_windows.py /path/to/foundation-dev60
+python tests/bound_bench_check_android.py /path/to/foundation-dev60 dist/owner/lfc-thor-master-control-panel-0.1.0-dev.24.pyz
+```
+
+The Level 0 bench-check command requires a registered device-bound test session
+and its existing encrypted exact operation recovery journal. Review the exact
+committed release ID, sequence, manifest SHA-256, request ID and expiry. Queue
+or reconcile only that request after explicit confirmation and fresh owner
+step-up. A queued receipt is not CI dispatch, activation, or deployment.
+Uncertain results retain the same ID; an untouched expired review is denied
+before recording mutation intent. This is a synthetic development build.
 
 ## Historical matched native R14 development build (owner service dev.15; Windows13 / Android11)
 
@@ -197,3 +221,5 @@ Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual 
 **015.10 — matched Owner23 native controls:** [Evidence](docs/transactions/015.10-EXACT_OWNER23_NATIVE_PINS.md). Master Windows18 and dedicated Android16 exact reviewed provider pin and unchanged bound-only semantics.
 
 **015.11 — bound-only early bench check:** [Evidence](docs/transactions/015.11-BOUND_BENCH_CHECK.md). Fresh owner queue proof, scoped exact manifest review, dedicated host-loopback TLS, durable audit and same-ID receipt reconciliation. No CI dispatch or release activation. Native integration follows.
+
+**015.12 — native bound bench check clients:** [Evidence](docs/transactions/015.12-NATIVE_BENCH_CHECK.md). Windows19 and Android17 exact test-only controls and encrypted same-ID recovery, with no unbound or production route.

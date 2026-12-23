@@ -1,7 +1,7 @@
 {
   "provider": "LFC-Foundation",
-  "provider_version": "0.1.0-dev.58",
-  "provider_commit": "45be7f6accbfbfdf6e13158c3f9a01918196ce2d",
+  "provider_version": "0.1.0-dev.60",
+  "provider_commit": "3778ff94afa92e5833d7b89a97939f2959c2dfd1",
   "path": "native/android/src/main/java/lfc/connector/OwnerDeviceProof.java",
-  "sha256": "17f0fb7a9fc09ea76080c12a5b0df3709361470246aa42d80d69513f638b5b42"
+  "sha256": "eb770f769a72c694712ff97cdcb2143be922dfae03aa089d7d2cac7d9199bdc3"
 }

@@ -25,10 +25,10 @@ public final class OwnerClient {
         OwnerOperationJournal.Record record(String state)throws IOException{return new OwnerOperationJournal.Record(lane,operation,target,digest,actor,summary,beforeGeneration,state);}
     }
     public static final class PendingView {
-        public final String operation,target,summary,state;
-        PendingView(Pending p){operation=p.operation;target=p.target;summary=p.summary;state=p.state;}
-        public boolean canApprove(){return state.matches("previewed|approval-uncertain");}
-        public boolean canExecute(){return state.matches("approved|uncertain|completed|failed|unknown");}
+        public final String operation,target,summary,state,lane;
+        PendingView(Pending p){lane=p.lane;operation=p.operation;target=p.target;summary=p.summary;state=p.state;}
+        public boolean canApprove(){return !lane.equals("bench-check")&&state.matches("previewed|approval-uncertain");}
+        public boolean canExecute(){return lane.equals("bench-check")?state.matches("previewed|uncertain|completed|unknown"):state.matches("approved|uncertain|completed|failed|unknown");}
         public boolean blocksNew(){return state.matches("approved|approval-uncertain|uncertain|unknown");}
     }
     public PendingView pendingView(){Pending p=pending;return p==null?null:new PendingView(p);}
@@ -184,8 +184,48 @@ public final class OwnerClient {
         pending=new Pending(lane,op,selected.target,digest,OwnerTransport.id(text(row,"actor_id")),summary,-1);
         return row;
     }
+    public Map<String,Object> benchCheckReview(String op)throws IOException{
+        if(!boundLevel0()||!level0Recovery()||!canStartNew())throw denied();
+        OwnerTransport.id(op);level0Selection=null;
+        Pending prior=pending;
+        boolean retire=prior!=null&&prior.state.matches("completed|failed");
+        if(retire&&prior.operation.equals(op))throw denied(); // replay terminal via queue/reconcile only
+        // Never discard the prior durable receipt for an unvalidated new review.
+        Map<String,Object> row=call("bench-check-review",fields("request_id",op));
+        BenchCheckReceipt.View v=BenchCheckReceipt.parse(row,op,true);long now=clock.getAsLong();
+        if(!scope(row)||v.deadline<=now||v.deadline>Math.min(expiry,now+60))throw denied();
+        if(retire)try{recovery.settled(prior.record(prior.state));}
+        catch(IOException failure){recoveryReady=false;throw failure;}
+        pending=new Pending("bench-check",op,"test-bench",v.digest,v.actor,v.summary,-1);
+        return row;
+    }
+    public String benchCheckQueue()throws IOException{
+        if(!boundLevel0()||!level0Recovery()||pending==null||!pending.lane.equals("bench-check")||!pendingView().canExecute())throw denied();
+        Pending p=pending;
+        if(p.state.equals("previewed")){
+            // Untouched local preview: read the exact provider review again before
+            // journaling uncertain intent. Expiry here is not an attempted queue.
+            Map<String,Object> row=call("bench-check-review",fields("request_id",p.operation));
+            BenchCheckReceipt.View reviewed=BenchCheckReceipt.parse(row,p.operation,true);
+            if(!scope(row)||!p.actor.equals(reviewed.actor)||!p.digest.equals(reviewed.digest)||
+               !p.summary.equals(reviewed.summary)||clock.getAsLong()>=reviewed.deadline)throw denied();
+            stepUp();
+            if(clock.getAsLong()>=reviewed.deadline)throw denied();
+        }else stepUp();
+        // Persist exact request and reviewed manifest before the first potentially
+        // mutating request; uncertain/unknown reconciliation keeps the same ID.
+        if(!p.state.equals("completed")){p.state="uncertain";recovery.save(p.record("uncertain"));}
+        try{
+            Map<String,Object> row=call("bench-check-queue",fields("request_id",p.operation,"review_digest",p.digest));
+            BenchCheckReceipt.View v=BenchCheckReceipt.parse(row,p.operation,false);
+            if(!scope(row)||!p.actor.equals(v.actor)||!p.digest.equals(v.digest)||!p.summary.equals(v.summary)||
+               (p.state.equals("completed")&&!v.state.equals("completed")))throw denied();
+            recovery.save(p.record(v.state));p.state=v.state;return v.status;
+        }catch(IOException|RuntimeException failure){if(!p.state.equals("completed"))p.state="uncertain";throw failure;}
+    }
     private Map<String,Object> transition(String command)throws IOException{
         if(pending==null||!recoveryAvailable())throw denied();Pending p=pending;
+        if(p.lane.equals("bench-check"))throw denied();
         if(p.lane.matches("device-admin|promotion")&&(!boundLevel0()||!level0Recovery()))throw denied();
         boolean approving="approve".equals(command);
         if(approving?!p.state.matches("previewed|approval-uncertain"):!p.state.matches("approved|uncertain|completed|failed|unknown"))throw denied();

@@ -11,7 +11,7 @@ bool owner_path(std::string_view s){
     return std::regex_match(s.begin(),s.end(),r);
 }
 bool bound_owner_path(std::string_view s){
-    static const std::regex r(R"(/owner/v1/windows/orgs/[a-f0-9-]{36}/events/[a-f0-9-]{36}/devices/[a-f0-9-]{36}/(device-admin|promotion)-(list|preview|approve|execute))");
+    static const std::regex r(R"(/owner/v1/windows/orgs/[a-f0-9-]{36}/events/[a-f0-9-]{36}/devices/[a-f0-9-]{36}/((device-admin|promotion)-(list|preview|approve|execute)|bench-check-(review|queue)))");
     return owner_path(s)||std::regex_match(s.begin(),s.end(),r);
 }
 bool local_origin(std::string_view s){
