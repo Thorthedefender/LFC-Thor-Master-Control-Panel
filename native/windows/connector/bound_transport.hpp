@@ -31,7 +31,9 @@ class BoundDeviceTransport final: public Transport {
 public:
     BoundDeviceTransport(BoundProfile,std::shared_ptr<DeviceKey>,lfc::owner_device::Sha256,std::string tls_pin);
     bool bound_level0()const noexcept override{return !p_.registered();}
-    bool registered_status_only()const noexcept{return p_.registered();}
+    bool bound_bench_check()const noexcept override{return true;}
+    bool registered_mode()const noexcept override{return p_.registered();}
+    bool registered_fresh_check()const noexcept override;
     std::string registered_login(std::string& password,std::string& otp);
     std::string post(std::string_view path,std::string_view body,std::string_view proof)override;
 };

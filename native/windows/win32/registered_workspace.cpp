@@ -1,5 +1,7 @@
 #include "registered_workspace.hpp"
 #include "bound_device_key.hpp"
+#include "operation_vault.hpp"
+#include <objbase.h>
 #include "../bench/bench_import.hpp"
 #include "../api/client.hpp"
 #include "../connector/bound_transport.hpp"
@@ -17,7 +19,7 @@ constexpr wchar_t RegistryPath[]=L"Software\\LFC\\MasterOwner\\RegisteredStatusT
 constexpr wchar_t ProfileValue[]=L"ApprovedPublicRecord";
 constexpr UINT Finished=WM_APP+9;
 constexpr DWORD MaxRecord=65536;
-enum Id{Import=100,Prepare,Forget,Legacy,Password,Otp,Login,Refresh,SignOut,ProfileLabel,Output};
+enum Id{Import=100,Prepare,Forget,Legacy,Password,Otp,Login,Refresh,SignOut,ReviewCheck,QueueCheck,ProfileLabel,Output};
 
 [[noreturn]] void deny(){throw std::runtime_error("Registered owner trust or status denied");}
 std::wstring widen(std::string_view text){
@@ -74,8 +76,8 @@ void forget_record(){
 }
 struct Secrets{std::string password,otp;~Secrets(){wipe(password);wipe(otp);}};
 struct Workspace{
-    HINSTANCE instance{};HWND window{};std::array<HWND,11> controls{};
-    std::unique_ptr<PublicRecord> profile;std::unique_ptr<BoundDeviceTransport> transport;std::unique_ptr<OwnerClient> owner;
+    HINSTANCE instance{};HWND window{};std::array<HWND,13> controls{};
+    std::unique_ptr<PublicRecord> profile;std::unique_ptr<BoundDeviceTransport> transport;std::unique_ptr<OwnerClient> owner;std::unique_ptr<OperationJournal> recovery;
     std::chrono::steady_clock::time_point expiry{};
     std::thread worker;bool busy=false,closing=false;int exit_code=0;
     HWND get(Id id){return controls.at(id-Import);}
@@ -88,7 +90,11 @@ struct Workspace{
         auto c=CreateWindowExW(0,L"STATIC",title,WS_CHILD|WS_VISIBLE,12,y,180,26,window,nullptr,instance,nullptr);
         if(c)SendMessageW(c,WM_SETFONT,reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)),TRUE);
     }
-    void show(std::wstring_view text){SetWindowTextW(get(Output),std::wstring(text).c_str());}
+    void show(std::wstring_view text){
+        std::wstring lines;lines.reserve(text.size()+16);
+        wchar_t prior=0;for(wchar_t c:text){if(c==L'\n'&&prior!=L'\r')lines.push_back(L'\r');lines.push_back(c);prior=c;}
+        SetWindowTextW(get(Output),lines.c_str());
+    }
     void set_profile_text(){
         auto message=profile?widen("Verified public device "+profile->profile.device+"\r\n"+profile->profile.origin):L"No verified registered public record.";
         SetWindowTextW(get(ProfileLabel),message.c_str());
@@ -106,8 +112,10 @@ struct Workspace{
         add(Login,L"BUTTON",L"Sign in with fresh MFA",BS_PUSHBUTTON|WS_TABSTOP,12,187,220,30);
         add(Refresh,L"BUTTON",L"Refresh test bench status",BS_PUSHBUTTON|WS_TABSTOP,240,187,220,30);
         add(SignOut,L"BUTTON",L"Sign out",BS_PUSHBUTTON|WS_TABSTOP,468,187,140,30);
-        auto output=add(Output,L"EDIT",L"Registered read-only status. No management, install, wake or production access.",
-                        WS_BORDER|ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|WS_VSCROLL|WS_TABSTOP,12,230,800,330);
+        add(ReviewCheck,L"BUTTON",L"Review earlier TEST check",BS_PUSHBUTTON|WS_TABSTOP,12,225,245,32);
+        add(QueueCheck,L"BUTTON",L"Queue / reconcile exact check",BS_PUSHBUTTON|WS_TABSTOP,265,225,250,32);
+        auto output=add(Output,L"EDIT",L"Registered TEST status. Optional earlier check requires host enablement and fresh MFA. No CI dispatch, activation, management or install.",
+                        WS_BORDER|ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|WS_VSCROLL|WS_TABSTOP,12,270,800,290);
         SendMessageW(output,EM_SETLIMITTEXT,200000,0);
         if(has_registered_public_profile())try{profile=std::make_unique<PublicRecord>(read_record());}
         catch(...){show(L"Saved public record or local key invalid. Import a verified record or forget it. No connection attempted.");}
@@ -117,18 +125,22 @@ struct Workspace{
         bool connected=owner!=nullptr;
         for(auto id:{Import,Prepare,Forget,Legacy})EnableWindow(get(id),!busy&&!connected);
         for(auto id:{Password,Otp,Login}){EnableWindow(get(id),!busy&&!connected&&profile!=nullptr);ShowWindow(get(id),connected?SW_HIDE:SW_SHOW);}
-        for(auto id:{Refresh,SignOut}){EnableWindow(get(id),!busy&&connected);ShowWindow(get(id),connected?SW_SHOW:SW_HIDE);}
+        for(auto id:{Refresh,SignOut,ReviewCheck,QueueCheck}){EnableWindow(get(id),!busy&&connected);ShowWindow(get(id),connected?SW_SHOW:SW_HIDE);}
+        bool check=!busy&&connected&&owner->fresh_registered_check()&&owner->recovery_available()
+            &&(!owner->has_pending()||owner->bench_check_pending());
+        EnableWindow(get(ReviewCheck),check&&!owner->pending_blocks_new());
+        EnableWindow(get(QueueCheck),check&&owner->bench_check_pending()&&owner->can_execute());
     }
     void start(std::function<std::wstring()> task){
         if(busy)return;
         busy=true;buttons();show(L"Working with verified registered test provider…");
         worker=std::thread([this,task=std::move(task)]{
             std::wstring* result=nullptr;
-            try{result=new std::wstring(task());}catch(...){result=new std::wstring(L"Denied, expired or unavailable. No management action was attempted.");}
+            try{result=new std::wstring(task());}catch(...){result=new std::wstring(L"Connection denied, expired or unavailable.");}
             PostMessageW(window,Finished,0,reinterpret_cast<LPARAM>(result));
         });
     }
-    void clear_session(){if(owner)owner->sign_out();owner.reset();transport.reset();expiry={};}
+    void clear_session(){if(owner)owner->sign_out();owner.reset();recovery.reset();transport.reset();expiry={};}
     void signout(){start([this]{clear_session();return L"Local session cleared. Fresh owner MFA is required.";});}
     void finish(LPARAM arg){
         std::unique_ptr<std::wstring> result(reinterpret_cast<std::wstring*>(arg));if(worker.joinable())worker.join();busy=false;buttons();if(result)show(*result);
@@ -161,17 +173,45 @@ struct Workspace{
                 auto t=std::make_unique<BoundDeviceTransport>(p,key,native_sha256,native_ca_spki_pin(p.ca_der));
                 auto token=t->registered_login(secrets->password,secrets->otp);
                 auto user=std::make_unique<OwnerClient>(*t,Scope{p.org,p.event,p.device},std::move(token));wipe(token);
-                try{user->enroll();user->open();if(!t->registered_status_only()||t->bound_level0())deny();
+                try{user->enroll();user->open();if(!t->registered_mode()||t->bound_level0())deny();
+                    try{recovery=registered_check_vault(Scope{p.org,p.event,p.device},
+                        native_sha256(p.registered_sha+"|"+p.ca_sha+"|"+p.origin));}catch(...){recovery.reset();}
+                    user->attach_recovery(recovery.get());
                     expiry=std::chrono::steady_clock::now()+std::chrono::seconds(300);
                     owner=std::move(user);transport=std::move(t);
-                    return L"Verified registered owner. Read-only test bench status available.";
+                    return widen("Verified registered owner. Optional early check requires host enablement and fresh MFA. Sign out and back in when the check buttons expire. No CI dispatch or release activation.\n"+owner->pending_summary());
                 }catch(...){user->sign_out();throw;}
             });return;
         }
         if(id==Refresh&&owner){start([this]{
-            try{if(!owner->active()||std::chrono::steady_clock::now()>=expiry)deny();owner->status();return widen(owner->update_status());}
+            try{if(!owner->active()||std::chrono::steady_clock::now()>=expiry)deny();owner->status();return widen(owner->update_status()+"\n"+owner->pending_summary());}
             catch(...){clear_session();return std::wstring(L"Status unavailable or session expired. Sign in with fresh MFA.");}
         });return;}
+        if(id==ReviewCheck&&owner&&owner->fresh_registered_check()&&!owner->pending_blocks_new()){
+            if(owner->has_pending()&&!owner->bench_check_pending())deny();
+            GUID g{};wchar_t value[40]{};
+            if(FAILED(CoCreateGuid(&g))||StringFromGUID2(g,value,40)!=39)deny();
+            std::string request;for(wchar_t c:std::wstring_view(value+1,36))request.push_back(static_cast<char>(c>=L'A'&&c<=L'F'?c+32:c));
+            start([this,request]{
+                try{if(!owner->fresh_registered_check())deny();owner->bench_check_review(request);
+                    return widen("Review verified. Confirm exact earlier check.\n"+owner->pending_summary());}
+                catch(...){return widen("Early check unavailable or denied. Host enablement and fresh MFA are required. No queue requested.\n"+owner->pending_summary());}
+            });return;
+        }
+        if(id==QueueCheck&&owner&&owner->fresh_registered_check()&&owner->bench_check_pending()&&owner->can_execute()){
+            auto request=owner->pending_operation();
+            auto message=widen(owner->pending_summary()+"\n\nQueue or reconcile only this TEST request? No CI dispatch or activation.");
+            if(MessageBoxW(window,message.c_str(),L"Confirm exact earlier TEST check",MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2)!=IDYES)return;
+            start([this,request]{
+                try{if(!owner->fresh_registered_check()||owner->pending_operation()!=request)deny();
+                    auto value=owner->bench_check_queue().as<Object>();
+                    auto state=value.at("state").as<std::string>();
+                    auto result=state=="completed"?"Host receipt: "+value.at("receipt").as<Object>().at("status").as<std::string>()+" (not activation)":
+                        std::string("Queue outcome unknown; reconcile the same request only.");
+                    return widen(result+"\n"+owner->pending_summary());}
+                catch(...){return widen("Queue outcome unavailable or denied. Preserve pending request and use fresh MFA. Do not start another while uncertain.\n"+owner->pending_summary());}
+            });return;
+        }
         if(id==SignOut&&owner)signout();
     }
 };
@@ -183,11 +223,11 @@ LRESULT CALLBACK proc(HWND hwnd,UINT msg,WPARAM wp,LPARAM lp){
         switch(msg){
         case WM_CREATE:w->layout();SetTimer(hwnd,1,1000,nullptr);return 0;
         case WM_COMMAND:if(HIWORD(wp)==BN_CLICKED)w->command(static_cast<Id>(LOWORD(wp)));return 0;
-        case WM_TIMER:if(!w->busy&&w->owner&&(!w->owner->active()||std::chrono::steady_clock::now()>=w->expiry))w->signout();return 0;
+        case WM_TIMER:if(!w->busy&&w->owner){if(!w->owner->active()||std::chrono::steady_clock::now()>=w->expiry)w->signout();else w->buttons();}return 0;
         case Finished:w->finish(lp);return 0;
         case WM_CLOSE:w->closing=true;if(!w->busy){if(w->owner)w->signout();else DestroyWindow(hwnd);}return 0;
         case WM_DESTROY:KillTimer(hwnd,1);PostQuitMessage(w->exit_code);return 0;
-        case WM_SIZE:if(w->get(Output)&&wp!=SIZE_MINIMIZED)MoveWindow(w->get(Output),12,230,std::max(250,static_cast<int>(LOWORD(lp))-24),std::max(80,static_cast<int>(HIWORD(lp))-242),TRUE);return 0;
+        case WM_SIZE:if(w->get(Output)&&wp!=SIZE_MINIMIZED)MoveWindow(w->get(Output),12,270,std::max(250,static_cast<int>(LOWORD(lp))-24),std::max(80,static_cast<int>(HIWORD(lp))-282),TRUE);return 0;
         case WM_GETMINMAXINFO:reinterpret_cast<MINMAXINFO*>(lp)->ptMinTrackSize={850,480};return 0;
         }
     }catch(...){if(w&&w->get(Output))w->show(L"Registered status input, key or configuration denied.");if(msg==WM_CREATE)return -1;}
@@ -203,7 +243,7 @@ int run_registered_workspace(HINSTANCE instance){
     WNDCLASSW wc{};wc.lpfnWndProc=proc;wc.hInstance=instance;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
     wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);wc.lpszClassName=L"LFCRegisteredOwnerStatus";
     if(!RegisterClassW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 2;
-    HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"LFC Master | Registered read-only test status",WS_OVERLAPPEDWINDOW,
+    HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"LFC Master | Registered TEST bench",WS_OVERLAPPEDWINDOW,
        CW_USEDEFAULT,CW_USEDEFAULT,850,640,nullptr,nullptr,instance,&workspace);
     if(!hwnd)return 2;
     ShowWindow(hwnd,SW_SHOW);UpdateWindow(hwnd);

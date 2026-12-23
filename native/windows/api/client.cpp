@@ -24,7 +24,8 @@ bool OwnerClient::active()const noexcept{return !session_.empty()&&now()<expiry_
 Json OwnerClient::call(std::string_view command,Object fields,bool protected_call){
     if(protected_call){if(!active())deny();fields.emplace("session",Json{session_});}
     auto route="/owner/v1/windows/orgs/"+scope_.org+"/events/"+scope_.event+"/devices/"+scope_.device+"/"+std::string(command);
-    if(!owner_path(route)&&!(transport_.bound_level0()&&bound_owner_path(route)))deny();
+    const bool wake=command=="bench-check-review"||command=="bench-check-queue";
+    if(!owner_path(route)&&!((transport_.bound_level0()||(wake&&transport_.bound_bench_check()))&&bound_owner_path(route)))deny();
     auto request=encode_json(Json{fields});
     try{auto raw=transport_.post(route,request,proof_);wipe(request);return parse_json(raw);}
     catch(...){wipe(request);throw;}
@@ -178,7 +179,7 @@ Json OwnerClient::level0_preview(std::string op,std::string action,std::string t
 }
 Json OwnerClient::bench_check_review(std::string request){
     require_id(request);
-    if(!active()||!transport_.bound_level0()||!journal_required_||!journal_ready_||!journal_)deny();
+    if(!active()||!transport_.bound_bench_check()||!journal_required_||!journal_ready_||!journal_)deny();
     const bool same=bench_check_pending()&&pending_->operation==request;
     if(pending_blocks_new()&&!same)deny();
     auto value=call("bench-check-review",{{"request_id",Json{request}}});
@@ -195,16 +196,18 @@ Json OwnerClient::bench_check_review(std::string request){
     return value;
 }
 Json OwnerClient::bench_check_queue(){
-    if(!active()||!transport_.bound_level0()||!journal_required_||!journal_ready_||!journal_||!bench_check_pending())deny();
+    if(!active()||!transport_.bound_bench_check()||!journal_required_||!journal_ready_||!journal_||!bench_check_pending())deny();
     auto& p=*pending_;
     if(p.state!="previewed"&&p.state!="uncertain"&&p.state!="unknown"&&p.state!="completed")deny();
-    step_up();
+    if(transport_.registered_mode()){if(!transport_.registered_fresh_check())deny();}
+    else step_up();
     if(p.state=="previewed"){
         // An untouched preview is read-only. Recheck the same exact reviewed
         // record and deadline before retaining uncertainty or issuing a POST.
         auto current=bench_check::validate(call("bench-check-review",{{"request_id",Json{p.operation}}}),scope_,p.operation);
         if(current.state!="previewed"||current.actor!=p.actor||current.digest!=p.digest||current.summary!=p.summary||current.expires<=now())deny();
     }
+    if(transport_.registered_mode()&&!transport_.registered_fresh_check())deny();
     const bool terminal=p.state=="completed";
     if(!terminal){p.state="uncertain";try{journal_->save(p);}catch(...){journal_ready_=false;throw;}}
     auto value=call("bench-check-queue",{{"request_id",Json{p.operation}},{"review_digest",Json{p.digest}}});
