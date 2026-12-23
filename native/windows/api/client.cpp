@@ -124,7 +124,7 @@ Json OwnerClient::application_preview(std::string op,std::string target,std::str
     return preview(Lane::application,op,target,{{"candidate_sha256",Json{sha}}});
 }
 Json OwnerClient::database_preview(std::string op,std::string target,std::string kind,std::optional<std::string> snapshot){
-    if(kind=="backup"){if(snapshot)deny();}else if(kind=="restore"||kind=="migrate"){if(!snapshot||!uuid(*snapshot))deny();}else deny();
+    if(kind=="backup"||kind=="create"||kind=="update"){if(snapshot)deny();}else if(kind=="restore"||kind=="migrate"||kind=="reset"||kind=="delete"){if(!snapshot||!uuid(*snapshot))deny();}else deny();
     return preview(Lane::database,op,target,{{"kind",Json{kind}},{"snapshot_id",snapshot?Json{*snapshot}:Json{nullptr}}});
 }
 Json OwnerClient::transition(std::string_view command){
