@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.26 (Foundation62/current Staff32/Reg27, exact registered-device Level 0 bench-check review/queue, device administration, independent promotion simulation, and disposable database lifecycle). Native Windows dev.19 and Master Android dev.17 consume reviewed Owner25 and Foundation61 runtime pins while retaining exact Foundation60 registered-device proof source; legacy scopes unchanged. Historical R14 clients remain separate. No live privileged access or production connections.
+**Development status:** Owner service dev.26 (Foundation62/current Staff32/Reg27, exact registered-device Level 0 bench-check review/queue, device administration, independent promotion simulation, and disposable database lifecycle). Native Windows dev.19 and Master Android dev.17 consume reviewed Owner26 and Foundation62 runtime pins while retaining exact Foundation60 registered-device proof source; legacy scopes unchanged. Historical R14 clients remain separate. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -14,7 +14,7 @@ Owner-only management of LFC server, application and database systems. Thor conf
 
 Follow Rules 1/1.1 and modular source, synthetic fixtures, exact upstream pins, local tests, reviewed changes and rollback evidence. Thor retains final product authority.
 
-## Current exact local Round 2 native build (Owner25 / Windows19 / Android17)
+## Current exact local Round 2 native build (Owner26 / Windows19 / Android17)
 
 Use the independently signed Foundation dev.61 candidate from exact source
 `63de67653d8ef973398e2a66cf7a8d76d6abf73b` and reviewed Owner25 source
