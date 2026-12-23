@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.16 (optional registered IPv6/key-bound test fixture); Android dev.12 registered-device test connection; R14 Windows dev.13 and Android dev.11 remain historical matched dev15 private synthetic clients; cross-provider summaries, generation-bound controls and protected local test-proof renewal. No live privileged access or production connections.
+**Development status:** Owner service dev.16 (optional registered IPv6/key-bound test fixture); Android dev.12 and Windows dev.14 registered-device test connections; R14 Windows dev.13 and Android dev.11 remain historical matched dev15 private synthetic clients; cross-provider summaries, generation-bound controls and protected local test-proof renewal. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -167,3 +167,7 @@ python scripts/build_android.py --candidate /path/to/foundation52 --provider /pa
 python tests/bound_owner_android.py /path/to/foundation52 /path/to/owner16.pyz
 python tests/android_owner.py /path/to/foundation52 /path/to/owner16.pyz /path/to/sdk35
 ```
+
+## 014.03 — Windows registered owner device (Windows dev14)
+
+Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual detected ULA addresses, independently verified registered profile import, strict TLS1.3 and exact request signature. [014.03 evidence](docs/transactions/014.03-WINDOWS_BOUND_OWNER_CONNECTION.md). Use current Android12 and Windows14 code with owner16 only after a fully verified new test cohort; old R14 remains immutable. C++ actual portable bound-service TLS and reproducible native EXE verified locally, physical Windows/CNG/IPv6 still pending.

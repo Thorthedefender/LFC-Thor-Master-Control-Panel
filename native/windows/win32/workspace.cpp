@@ -1,6 +1,8 @@
 #include "workspace.hpp"
 #include "secure_transport.hpp"
 #include "bench_transport.hpp"
+#include "bound_device_key.hpp"
+#include "../connector/bound_transport.hpp"
 #include <set>
 #include <objbase.h>
 #include "vault.hpp"
@@ -21,7 +23,7 @@
 namespace lfc::owner {
 namespace {
 constexpr UINT Finished=WM_APP+1;
-enum Id{Origin=100,Org,Event,Device,Proof,Target,Operation,Argument,Command,Connect,Run,Approve,Execute,SignOut,Revoke,Remember,Load,Forget,Output,Import,NewOp,Category,Choice};
+enum Id{Origin=100,Org,Event,Device,Proof,Target,Operation,Argument,Command,Connect,Run,Approve,Execute,SignOut,Revoke,Remember,Load,Forget,Output,Import,NewOp,Category,Choice,PrepareBound,ImportBound};
 constexpr std::array<const wchar_t*,18> choices={L"List registered targets",L"Target health / version",L"Server and test host diagnostics",L"Server config preview (interval,timeout)",L"Server start preview",L"Server stop preview",L"Server restart preview",L"Application status",L"Application update preview (candidate SHA-256)",L"Database status",L"Database backup preview",L"Database restore preview (snapshot UUID)",L"Database migration preview (snapshot UUID)",L"Refresh owner session",L"Ecosystem summary (read-only)",L"Host updater status (read-only)",L"Check signed owner update offer",L"Stage signed owner TEST EXE"};
 std::wstring widen(std::string_view text){
     if(text.empty())return {};
@@ -34,13 +36,13 @@ std::string narrow(std::wstring_view text){
     std::string result;for(wchar_t c:text){if(c<32||c>126)throw std::invalid_argument("Expected fixture ASCII");result.push_back(static_cast<char>(c));}return result;
 }
 struct Workspace {
-    HWND window=nullptr;HINSTANCE instance=nullptr;std::array<HWND,23> controls{};
-    std::unique_ptr<Transport> transport;std::shared_ptr<bench::BenchTls> bench_session;std::unique_ptr<OwnerClient> owner;std::unique_ptr<OperationJournal> recovery;Scope connected_scope;
+    HWND window=nullptr;HINSTANCE instance=nullptr;std::array<HWND,25> controls{};
+    std::unique_ptr<Transport> transport;std::shared_ptr<bench::BenchTls> bench_session;std::shared_ptr<BoundProfile> bound_profile;std::unique_ptr<OwnerClient> owner;std::unique_ptr<OperationJournal> recovery;Scope connected_scope;
     std::vector<presentation::Target> targets;std::vector<std::string> rendered_ids;bool expired_displayed=false;
     std::vector<presentation::Choice> arguments;std::string argument_target,argument_kind;std::chrono::steady_clock::time_point argument_until{};
     std::vector<int> command_ids;
     std::thread worker;bool busy=false,closing=false;std::wstring pending_display;
-    bool profile_active(){return !bench_session||bench_session->active(bench::wall_seconds(),bench::monotonic_millis());}
+    bool profile_active(){return (!bound_profile||bound_profile->active())&&(!bench_session||bench_session->active(bench::wall_seconds(),bench::monotonic_millis()));}
     bool argument_fresh()const{return std::chrono::steady_clock::now()<argument_until;}
     void clear_arguments(){arguments.clear();argument_kind.clear();argument_target.clear();argument_until={};}
     void load_targets(const Json& result){targets=presentation::targets(result);clear_arguments();}
@@ -121,12 +123,14 @@ struct Workspace {
         add(Run,L"BUTTON",L"Read / preview",BS_PUSHBUTTON|WS_TABSTOP,510,313,145,27);
         add(Approve,L"BUTTON",L"Approve preview",BS_PUSHBUTTON|WS_TABSTOP,663,313,150,27);
         add(Execute,L"BUTTON",L"Execute / reconcile exact",BS_PUSHBUTTON|WS_TABSTOP,12,347,220,28);
+        add(PrepareBound,L"BUTTON",L"Prepare IPv6 device key",BS_PUSHBUTTON|WS_TABSTOP,240,347,220,28);
+        add(ImportBound,L"BUTTON",L"Import approved IPv6 profile",BS_PUSHBUTTON|WS_TABSTOP,468,347,250,28);
         auto output=add(Output,L"EDIT",L"Disconnected. Isolated synthetic targets only. No production access.",WS_BORDER|WS_TABSTOP|ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|WS_VSCROLL,12,384,846,260);
         SendMessageW(output,EM_SETLIMITTEXT,200000,0);buttons();
     }
     void buttons(){
-        for(Id id:{Connect,Run,Approve,Execute,SignOut,Revoke,Forget,Origin,Org,Event,Device,Proof,Target,Operation,Argument,Command,Remember,Load,Import,NewOp,Category,Choice})EnableWindow(get(id),!busy);
-        if(bench_session){for(Id id:{Origin,Org,Event,Device,Remember,Load,Forget})EnableWindow(get(id),FALSE);}
+        for(Id id:{Connect,Run,Approve,Execute,SignOut,Revoke,Forget,Origin,Org,Event,Device,Proof,Target,Operation,Argument,Command,Remember,Load,Import,NewOp,Category,Choice,PrepareBound,ImportBound})EnableWindow(get(id),!busy);
+        if(bench_session||bound_profile){for(Id id:{Origin,Org,Event,Device,Remember,Load,Forget})EnableWindow(get(id),FALSE);}
         if(!busy){
             EnableWindow(get(Run),owner&&owner->active()&&(!choice_needed()||!selected_argument().empty()));
             if(choice_needed())EnableWindow(get(Choice),owner&&owner->active()&&argument_fresh()&&!arguments.empty());
@@ -134,7 +138,7 @@ struct Workspace {
             EnableWindow(get(Execute),owner&&owner->can_execute()&&!pending_display.empty());
             EnableWindow(get(Revoke),owner!=nullptr);
         }
-        if(bench_session&&!profile_active()){for(Id id:{Connect,Run,Approve,Execute,Revoke})EnableWindow(get(id),FALSE);}
+        if((bench_session||bound_profile)&&!profile_active()){for(Id id:{Connect,Run,Approve,Execute,Revoke})EnableWindow(get(id),FALSE);}
     }
     std::string input(Id id){int n=GetWindowTextLengthW(get(id));std::wstring text(static_cast<std::size_t>(n)+1,L'\0');GetWindowTextW(get(id),text.data(),n+1);text.resize(n);auto result=narrow(text);if(!text.empty())SecureZeroMemory(text.data(),text.size()*sizeof(wchar_t));return result;}
     bool checked(Id id){return SendMessageW(get(id),BM_GETCHECK,0,0)==BST_CHECKED;}
@@ -151,11 +155,12 @@ struct Workspace {
     }
     void finish(LPARAM result){
         std::unique_ptr<std::wstring> text(reinterpret_cast<std::wstring*>(result));if(worker.joinable())worker.join();busy=false;render_targets();render_arguments();buttons();
-        if(bench_session&&!profile_active()){pending_display.clear();owner.reset();recovery.reset();transport.reset();targets.clear();clear_arguments();render_targets();render_arguments();buttons();show(L"Signed test profile expired. Import a fresh profile.");}
+        if((bench_session||bound_profile)&&!profile_active()){pending_display.clear();owner.reset();recovery.reset();transport.reset();targets.clear();clear_arguments();render_targets();render_arguments();buttons();show(L"Signed test profile expired. Import a fresh profile.");}
         else if(text)show(*text);
         if(closing){if(owner){start([this]{owner->sign_out();owner.reset();recovery.reset();transport.reset();return L"Signed out.";});}else DestroyWindow(window);}
     }
     std::string check_update(bool stage){
+        if(bound_profile)return "No signed native update offer on the registered device test fixture.";
         if(!bench_session)return stage?lfc_fixture_update_stage():lfc_fixture_update_check();
         if(!bench_session->profile().update)return "Imported profile has no signed update channel. Import a fresh v2 test profile.";
         lfc::update::BenchOfferSource source(*bench_session,bench::wall_seconds,bench::monotonic_millis);lfc::update::CngP256 crypto;
@@ -165,16 +170,36 @@ struct Workspace {
     }
     void do_command(Id id){
         if(busy)return;
+        if(id==PrepareBound){
+            if(owner){show(L"Sign out before preparing a device.");return;}
+            start([]{return widen(public_enrollment_records(prepare_bound_device()));});return;
+        }
+        if(id==ImportBound){
+            if(owner){show(L"Sign out before choosing another device profile.");return;}
+            auto raw=bench::choose_public_profile_file(window);if(raw.empty())return;
+            auto row=parse_json(raw).as<Object>();auto claimed=row.at("ca_sha256").as<std::string>();
+            if(claimed.size()!=64||claimed.find_first_not_of("0123456789abcdef")!=std::string::npos)throw std::runtime_error("Invalid fingerprint");
+            auto expected=bench::confirm_public_fingerprint(window,claimed);if(expected.empty())return;
+            auto candidate=std::make_shared<BoundProfile>(parse_bound_profile(raw,expected,native_sha256));
+            auto local=load_bound_device(candidate->device);
+            if(native_sha256(local.key->public_spki())!=candidate->key_sha)throw std::runtime_error("Approved local key mismatch");
+            (void)native_ca_spki_pin(candidate->ca_der);
+            bench_session.reset();bound_profile=std::move(candidate);expired_displayed=false;pending_display.clear();targets.clear();clear_arguments();render_targets();render_arguments();
+            SetWindowTextW(get(Origin),widen(bound_profile->origin).c_str());SetWindowTextW(get(Org),widen(bound_profile->org).c_str());
+            SetWindowTextW(get(Event),widen(bound_profile->event).c_str());SetWindowTextW(get(Device),widen(bound_profile->device).c_str());SetWindowTextW(get(Proof),L"");
+            SendMessageW(get(Remember),BM_SETCHECK,BST_UNCHECKED,0);SendMessageW(get(Load),BM_SETCHECK,BST_UNCHECKED,0);
+            buttons();show(L"Registered owner key and IPv6 public profile verified. Enter a current synthetic owner MFA proof and sign in; no bearer-only fallback.");return;
+        }
         if(id==Import){
             if(owner){show(L"Sign out before choosing a different signed profile.");return;}
             auto imported=bench::import_profile(window,"owner-windows");if(!imported)return;
-            bench_session=std::move(imported);expired_displayed=false;pending_display.clear();targets.clear();clear_arguments();render_targets();render_arguments();
+            bound_profile.reset();bench_session=std::move(imported);expired_displayed=false;pending_display.clear();targets.clear();clear_arguments();render_targets();render_arguments();
             const auto& p=bench_session->profile();SetWindowTextW(get(Origin),widen(p.origin("owner")).c_str());SetWindowTextW(get(Org),widen(p.org).c_str());
             SetWindowTextW(get(Event),widen(p.event).c_str());SetWindowTextW(get(Device),widen(p.device).c_str());SetWindowTextW(get(Proof),L"");
             SendMessageW(get(Remember),BM_SETCHECK,BST_UNCHECKED,0);SendMessageW(get(Load),BM_SETCHECK,BST_UNCHECKED,0);
             buttons();show(L"Signed owner-only profile verified. Refresh the synthetic owner proof locally on Pi, enter it and enroll / sign in. No global trust or stored proof.");return;
         }
-        if(bench_session&&!profile_active()&&id!=SignOut){buttons();show(L"Signed test profile expired. Import a fresh profile.");return;}
+        if((bench_session||bound_profile)&&!profile_active()&&id!=SignOut){buttons();show(L"Signed test profile expired. Import a fresh profile.");return;}
         if(id==NewOp){
             if(owner&&owner->pending_blocks_new()){show(L"Keep the existing operation ID until its approved or uncertain result is reconciled.");return;}
             pending_display.clear();
@@ -184,15 +209,16 @@ struct Workspace {
             SetWindowTextW(get(Operation),id_text.c_str());buttons();return;
         }
         if(id==Connect){
-            pending_display.clear();auto s=scope();auto origin=input(Origin);auto proof=input(Proof);SetWindowTextW(get(Proof),L"");bool load=!bench_session&&checked(Load),save=!bench_session&&checked(Remember);auto profile=bench_session;
-            start([this,s,origin,proof=std::move(proof),load,save,profile]()mutable{
+            pending_display.clear();auto s=scope();auto origin=input(Origin);auto proof=input(Proof);SetWindowTextW(get(Proof),L"");bool load=!bench_session&&!bound_profile&&checked(Load),save=!bench_session&&!bound_profile&&checked(Remember);auto profile=bench_session;auto bound=bound_profile;
+            start([this,s,origin,proof=std::move(proof),load,save,profile,bound]()mutable{
                 if(owner){owner->sign_out();owner.reset();recovery.reset();transport.reset();}targets.clear();clear_arguments();
                 if(load){wipe(proof);proof=load_test_proof(s);}
                 std::unique_ptr<Transport> connection;
-                if(profile)connection=std::make_unique<BenchTransport>(profile);else connection=std::make_unique<WinHttpTransport>(origin);
+                if(bound){auto key=load_bound_device(bound->device).key;connection=std::make_unique<BoundDeviceTransport>(*bound,key,native_sha256,native_ca_spki_pin(bound->ca_der));}
+                else if(profile)connection=std::make_unique<BenchTransport>(profile);else connection=std::make_unique<WinHttpTransport>(origin);
                 auto user=std::make_unique<OwnerClient>(*connection,s,proof);
                 try{user->enroll();auto status=user->open();
-                    try{recovery=owner_operation_vault(s,profile?profile->profile().fingerprint:origin);}catch(...){recovery.reset();}
+                    try{recovery=owner_operation_vault(s,bound?bound->ca_sha:(profile?profile->profile().fingerprint:origin));}catch(...){recovery.reset();}
                     user->attach_recovery(recovery.get());
                     pending_display=widen(user->pending_summary());
                     load_targets(user->targets());if(save)save_test_proof(s,proof);wipe(proof);transport=std::move(connection);owner=std::move(user);connected_scope=s;return widen(encode_json(status))+L"\r\n"+pending_display;}
@@ -204,7 +230,7 @@ struct Workspace {
             if(owner&&owner->pending_blocks_new()&&MessageBoxW(window,L"An approved or uncertain operation still needs reconciliation. Keep its stable operation UUID. Really leave this session?",L"Unresolved operation",MB_YESNO|MB_ICONWARNING)!=IDYES)return;
             SetWindowTextW(get(Proof),L"");pending_display.clear();
             if(id==Revoke&&MessageBoxW(window,L"Revoke this synthetic owner device?",L"Confirm test revoke",MB_YESNO|MB_ICONWARNING)!=IDYES)return;
-            start([this,id]{if(owner){owner->sign_out(id==Revoke);owner.reset();recovery.reset();transport.reset();if(id==Revoke&&!bench_session)forget_test_proof(connected_scope);}targets.clear();clear_arguments();return L"Local session cleared. A disconnected revoke is not confirmation of server revocation.";});return;
+            start([this,id]{if(owner){owner->sign_out(id==Revoke);owner.reset();recovery.reset();transport.reset();if(id==Revoke&&!bench_session&&!bound_profile)forget_test_proof(connected_scope);}targets.clear();clear_arguments();return L"Local session cleared. A disconnected revoke is not confirmation of server revocation.";});return;
         }
         if(id==Approve||id==Execute){
             if(pending_display.empty()){show(L"Select and preview an exact typed operation first.");return;}
@@ -246,7 +272,7 @@ LRESULT CALLBACK window_proc(HWND hwnd,UINT message,WPARAM wparam,LPARAM lparam)
         if(!w)return DefWindowProcW(hwnd,message,wparam,lparam);
         switch(message){
         case WM_CREATE:w->layout();SetTimer(hwnd,1,500,nullptr);return 0;
-        case WM_TIMER:if(!w->busy&&w->bench_session&&!w->profile_active()&&!w->expired_displayed){w->expired_displayed=true;w->pending_display.clear();w->owner.reset();w->recovery.reset();w->transport.reset();w->targets.clear();w->clear_arguments();w->render_targets();w->render_arguments();SetWindowTextW(w->get(Proof),L"");w->buttons();w->show(L"Signed owner test profile expired. Import a fresh profile.");}
+        case WM_TIMER:if(!w->busy&&(w->bench_session||w->bound_profile)&&!w->profile_active()&&!w->expired_displayed){w->expired_displayed=true;w->pending_display.clear();w->owner.reset();w->recovery.reset();w->transport.reset();w->targets.clear();w->clear_arguments();w->render_targets();w->render_arguments();SetWindowTextW(w->get(Proof),L"");w->buttons();w->show(L"Signed owner test profile expired. Import a fresh profile.");}
             else if(!w->busy&&w->owner&&!w->owner->active()){w->pending_display.clear();w->owner.reset();w->recovery.reset();w->transport.reset();w->targets.clear();w->clear_arguments();w->render_targets();w->render_arguments();w->buttons();w->show(L"Owner session expired. Reconnect with a fresh proof and reconcile any retained exact operation.");}
             else if(!w->busy&&!w->argument_target.empty()&&!w->argument_fresh()){w->clear_arguments();w->render_arguments();w->buttons();w->show(L"Owning resource report expired. Refresh status before selecting a candidate or backup.");}return 0;
         case WM_COMMAND:
