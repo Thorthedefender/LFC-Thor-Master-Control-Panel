@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.25 (Foundation61/current Staff31/Reg26, exact registered-device Level 0 bench-check review/queue, device administration, independent promotion simulation, and disposable database lifecycle). Native Windows dev.19 and Master Android dev.17 remain independently pinned to reviewed Owner24 and Foundation60 registered-device proof pending matched Owner25 client validation; legacy scopes unchanged. Historical R14 clients remain separate. No live privileged access or production connections.
+**Development status:** Owner service dev.25 (Foundation61/current Staff31/Reg26, exact registered-device Level 0 bench-check review/queue, device administration, independent promotion simulation, and disposable database lifecycle). Native Windows dev.19 and Master Android dev.17 consume reviewed Owner25 and Foundation61 runtime pins while retaining exact Foundation60 registered-device proof source; legacy scopes unchanged. Historical R14 clients remain separate. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -14,20 +14,20 @@ Owner-only management of LFC server, application and database systems. Thor conf
 
 Follow Rules 1/1.1 and modular source, synthetic fixtures, exact upstream pins, local tests, reviewed changes and rollback evidence. Thor retains final product authority.
 
-## Prior exact local Round 2 native build (Owner24 / Windows19 / Android17)
+## Current exact local Round 2 native build (Owner25 / Windows19 / Android17)
 
-Use the independently signed Foundation dev.60 candidate from exact source
-`3778ff94afa92e5833d7b89a97939f2959c2dfd1` and reviewed Owner24 source
-`86b5ec186dc068ec1b80c7ba355b7f891085307d`. Use a checkout of the matching reviewed native source and configuration for this prior build (not the current Owner25 service source). The native build scripts validate
+Use the independently signed Foundation dev.61 candidate from exact source
+`63de67653d8ef973398e2a66cf7a8d76d6abf73b` and reviewed Owner25 source
+`9c2731ce773e778879737e41e52f4f7a1ce4276a`. The native build scripts validate
 the exact owner package and bound contract pins in config before compiling.
 
 ```sh
 python scripts/build.py --output-dir dist/owner
-python scripts/build_windows.py --candidate /path/to/foundation-dev60 --provider dist/owner/lfc-thor-master-control-panel-0.1.0-dev.24.pyz --output-dir dist/win --mode windows --compiler /verified/llvm-mingw/bin/x86_64-w64-mingw32-clang++ --curl /path/to/verified-static-curl
-python scripts/build_android.py --candidate /path/to/foundation-dev60 --provider dist/owner/lfc-thor-master-control-panel-0.1.0-dev.24.pyz --output-dir dist/android --mode apk --sdk /verified/android-sdk
-python tests/bound_bench_check.py /path/to/foundation-dev60
-python tests/bound_bench_check_windows.py /path/to/foundation-dev60
-python tests/bound_bench_check_android.py /path/to/foundation-dev60 dist/owner/lfc-thor-master-control-panel-0.1.0-dev.24.pyz
+python scripts/build_windows.py --candidate /path/to/foundation-dev61 --provider dist/owner/lfc-thor-master-control-panel-0.1.0-dev.25.pyz --output-dir dist/win --mode windows --compiler /verified/llvm-mingw/bin/x86_64-w64-mingw32-clang++ --curl /path/to/verified-static-curl
+python scripts/build_android.py --candidate /path/to/foundation-dev61 --provider dist/owner/lfc-thor-master-control-panel-0.1.0-dev.25.pyz --output-dir dist/android --mode apk --sdk /verified/android-sdk
+python tests/bound_bench_check.py /path/to/foundation-dev61
+python tests/bound_bench_check_windows.py /path/to/foundation-dev61
+python tests/bound_bench_check_android.py /path/to/foundation-dev61 dist/owner/lfc-thor-master-control-panel-0.1.0-dev.25.pyz
 ```
 
 The Level 0 bench-check command requires a registered device-bound test session
@@ -226,3 +226,6 @@ Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual 
 
 
 **015.13 — exact Owner25 common runtime:** [Evidence](docs/transactions/015.13-FOUNDATION61_COMMON_RUNTIME.md). Exact Foundation61/Staff31/Reg26 service and summary repin; bound-only wake, typed Level 0, owner authorization and disposable database lifecycle unchanged. Native provider repins and physical acceptance remain separate.
+
+
+**015.14 — matched Owner25 native pins:** [Evidence](docs/transactions/015.14-EXACT_OWNER25_NATIVE_PINS.md). Windows19 and Android17 use exact reviewed service25 and Foundation61 runtime without new native commands or changes to the independently pinned Foundation60 proof and historical transport/update sources.
