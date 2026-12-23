@@ -20,7 +20,7 @@ from .sessions import CLIENTS,OwnerSessions
 from .provider import OwnerIdentityProvider
 from .proof_files import LocalProofFiles
 
-SCOPES="owner.status.read owner.device.enroll owner.device.revoke owner.device.admin owner.action.preview owner.target.read owner.server.preview owner.server.approve owner.server.execute owner.server.diagnostics owner.server.config-preview owner.app.status owner.app.preview owner.app.approve owner.app.execute owner.db.status owner.db.preview owner.db.approve owner.db.execute owner.summary.read owner.update.read"
+SCOPES="owner.status.read owner.device.enroll owner.device.revoke owner.device.admin owner.action.preview owner.target.read owner.server.preview owner.server.approve owner.server.execute owner.server.diagnostics owner.server.config-preview owner.app.status owner.app.preview owner.app.approve owner.app.execute owner.db.status owner.db.preview owner.db.approve owner.db.execute owner.summary.read owner.update.read owner.bench-check.read owner.bench-check.queue"
 
 
 @contextmanager

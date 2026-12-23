@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "profile": "test",
+  "bound_only": true,
+  "actions_dispatch_authorized": false,
+  "activation_authorized": false,
+  "commands": {
+    "bench-check-review": {"fields": ["request_id", "session"], "scope": "owner.bench-check.read"},
+    "bench-check-queue": {"fields": ["request_id", "review_digest", "session"], "scope": "owner.bench-check.queue"}
+  }
+}

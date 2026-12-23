@@ -8,6 +8,7 @@ from lfc_foundation.values import decode_canonical
 from .provider import OwnerIdentityProvider,ROUTE
 from .sessions import CLIENTS
 from .bound_level0 import BoundLevel0, ROUTE as LEVEL0_ROUTE, COMMANDS as LEVEL0_COMMANDS
+from .bound_bench_check import BoundBenchCheck, ROUTE as CHECK_ROUTE, COMMANDS as CHECK_COMMANDS
 
 
 class BoundOwnerProvider:
@@ -33,7 +34,7 @@ class BoundOwnerProvider:
                     for client,rows in by.items()}
         self.proof=OwnerRequestProof(self.gates)
         self._peers={row.device_id:row.ipv6 for row in inventory}
-        self._peer_lock=RLock();self.level0=None
+        self._peer_lock=RLock();self.level0=None;self.bench_check=None
 
     def configure_level0(self,*,devices=None,promotions=None):
         """Trusted local synthetic injection; never a network command."""
@@ -41,9 +42,15 @@ class BoundOwnerProvider:
             if self.level0 is not None:raise ValueError("Level 0 adapters already configured")
             self.level0=BoundLevel0(self,devices,promotions)
 
+    def configure_bench_check(self,actions):
+        """Trusted test-host injection only, not a remote configuration command."""
+        with self._peer_lock:
+            if self.bench_check is not None:raise ValueError("Bench check already configured")
+            self.bench_check=BoundBenchCheck(self,actions)
+
     def _scope(self,path,raw):
         request=OwnerRequest(path,raw)
-        route=ROUTE.fullmatch(path) or LEVEL0_ROUTE.fullmatch(path)
+        route=ROUTE.fullmatch(path) or LEVEL0_ROUTE.fullmatch(path) or CHECK_ROUTE.fullmatch(path)
         if not route:
             raise IdentityError("OWNER_REQUEST_DENIED","Owner route denied.")
         client,org,event,device,command=route.groups()
@@ -63,6 +70,9 @@ class BoundOwnerProvider:
         try:
             _,client,device,command=self._scope(path,raw)
             exact=self.proof.authorize(peer,token,path,raw,challenge_id,signature)
+            if command in CHECK_COMMANDS:
+                if self.bench_check is None:return 503,{"code":"UNAVAILABLE"}
+                return self.bench_check.invoke(exact,token)
             if command in LEVEL0_COMMANDS:
                 if self.level0 is None:return 503,{"code":"UNAVAILABLE"}
                 return self.level0.invoke(exact,token)
