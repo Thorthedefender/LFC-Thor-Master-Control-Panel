@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.16 (optional registered IPv6/key-bound test fixture); Android dev.12 and Windows dev.14 registered-device test connections; R14 Windows dev.13 and Android dev.11 remain historical matched dev15 private synthetic clients; cross-provider summaries, generation-bound controls and protected local test-proof renewal. No live privileged access or production connections.
+**Development status:** Owner service dev.17 (common Foundation55 and current Staff23/Reg21 summary contracts, optional registered IPv6/key-bound test fixture); Android dev.12 and Windows dev.14 remain matched to the prior owner16 checkout pending native repins; R14 Windows dev.13 and Android dev.11 remain historical matched dev15 private synthetic clients; cross-provider summaries, generation-bound controls and protected local test-proof renewal. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -171,3 +171,5 @@ python tests/android_owner.py /path/to/foundation52 /path/to/owner16.pyz /path/t
 ## 014.03 — Windows registered owner device (Windows dev14)
 
 Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual detected ULA addresses, independently verified registered profile import, strict TLS1.3 and exact request signature. [014.03 evidence](docs/transactions/014.03-WINDOWS_BOUND_OWNER_CONNECTION.md). Use current Android12 and Windows14 code with owner16 only after a fully verified new test cohort; old R14 remains immutable. C++ actual portable bound-service TLS and reproducible native EXE verified locally, physical Windows/CNG/IPv6 still pending.
+
+**014.04 — common owner service runtime, dev.17:** the owner-only control service independently pins the original signed Foundation dev.55 development candidate and exact Staff dev.23/Reg dev.21 summary artifacts/contracts. Actual paid synthetic aggregate, exact organization/event, stale/unavailable provider denial, privacy, registered device and exact IPv6 request-bound proof, preview/approval/execute/reconcile and local proof renewal pass. Current native apps still require explicit matched repin/build before using service17. No browser owner controls or real privileges. [014.04 evidence](docs/transactions/014.04-COMMON_OWNER_RUNTIME.md).
