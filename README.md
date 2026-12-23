@@ -233,3 +233,5 @@ Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual 
 **015.15 — current common F62 summary runtime:** independently reviewed Staff32/Reg27 minimized summary contracts. No new owner authority and no Staff role changes in Master. Earlier exact native offer bytes remain independent. No Actions or deployment.
 
 **015.16 — exact Round 3 pairing cohort runtime:** Foundation65, Staff33 and Reg28 verified summary pins with unchanged minimized contract fields/owner API and registered-device authority. Actual packaged summary, owner Level 0 synthetic promotion and device actions, database/worker rollback and bound request/bench-check tests passed. [Evidence](docs/transactions/015.16-ROUND3_PAIRING_RUNTIME.md). Native pin alignment follows as separate verification.
+
+**015.17 — exact Owner27 native pins:** [Evidence](docs/transactions/015.17-EXACT_OWNER27_NATIVE_PINS.md). Native Windows19/Android17 metadata now matches reviewed Owner27; all four native/portable builds remain byte-identical. No new owner authority or physical approval.
