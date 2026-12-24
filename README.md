@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.36 (exact Foundation65 / Staff38 / Reg33 minimized summary; registered TEST status, optional explicitly reviewed wake and diagnostic scopes unchanged). Master Android dev.20 and native Windows dev.22 independently pin Owner34 with read-only registered host resources; Owner36 native repin is a separate verification step. Historical cohorts remain immutable. No live privileged access or production connections.
+**Development status:** Owner service dev.36 (exact Foundation65 / Staff38 / Reg33 minimized summary; registered TEST status, optional explicitly reviewed wake and diagnostic scopes unchanged). Master Android dev.20 and native Windows dev.22 independently pin Owner36 with read-only registered host resources; Exact unchanged native binaries rebuilt and actual portable summary/registered scope verified. Historical cohorts remain immutable. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -269,3 +269,5 @@ Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual 
 **015.33 — exact Staff37/Reg32 owner summary alignment:** [Evidence](docs/transactions/015.33-REG32_OWNER_SUMMARY.md). Owner35 independently pins reviewed Reg32 aggregate version; no owner recovery data or new scope. Actual packaged summary and registered diagnostics pass; selected migration and native alignment remain separate.
 
 **015.34 — exact Staff38/Reg33 owner summary:** [Evidence](docs/transactions/015.34-STAFF38_REG33_OWNER_SUMMARY.md). Owner36 aligns provider version enums only, exact actual aggregate and registered scope regression. No recovery data or privileged authority. Native alignment and selected migration follow.
+
+**015.35 — matched Owner36 native metadata:** [Evidence](docs/transactions/015.35-EXACT_OWNER36_NATIVE_PINS.md). Master Windows22/Android20 immutable native and portable bytes rebuilt with exact Owner36, actual aggregate and registered diagnostics/wake scope verified. Physical device and selected migration remain separate.
