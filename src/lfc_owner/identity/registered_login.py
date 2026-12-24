@@ -198,7 +198,7 @@ class RegisteredOwnerLogin:
         self.devices={d.device_id:d for d in devices}
         self.pending={};self.tokens={};self.lock=RLock();self.active=True
         self.wake_actions=None;self._wake_recheck=None
-        self.diagnostics=None;self.reports=None
+        self.diagnostics=None;self.reports=None;self.store_inventory=None
         contract=json.loads(files("lfc_owner.identity").joinpath("owner-registered-login-v1.json").read_text())
         need(contract=={"version":"1.0.0","profile":"test","issuer":ISSUER,"realm":"owner","client_audiences":CLIENTS,
             "route":"/owner-login/v1/{client}/devices/{device_id}/{command}",
@@ -239,6 +239,18 @@ class RegisteredOwnerLogin:
     def require_reports(self):
         need(self.active and self.reports is not None)
         self.reports.recheck()
+
+    def configure_store_inventory(self,inventory):
+        from .registered_store_inventory import RegisteredStoreInventory
+        with self.lock:
+            need(self.active and self.store_inventory is None and not self.pending and not self.tokens
+                 and type(inventory) is RegisteredStoreInventory and inventory.login is self)
+            inventory.recheck()
+            self.store_inventory=inventory
+
+    def require_store_inventory(self):
+        need(self.active and self.store_inventory is not None)
+        self.store_inventory.recheck()
 
     def configure_wake(self,actions,recheck):
         from ..level0.wake_actions import BenchCheckActions
@@ -348,6 +360,10 @@ class RegisteredOwnerLogin:
                 self.require_reports()
                 from .registered_reports import SCOPE as REPORT_SCOPE
                 scopes+=" "+REPORT_SCOPE
+            if self.store_inventory is not None:
+                self.require_store_inventory()
+                from .registered_store_inventory import SCOPE as INVENTORY_SCOPE
+                scopes+=" "+INVENTORY_SCOPE
             need(self._mfa(password,otp))
             token=self.issuers[client].issue(self.subject,scopes)
             claim=self.issuers[client].inspect(token)

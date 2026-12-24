@@ -147,6 +147,10 @@ class OwnerSessions:
         p,row,_=self._session(client,token,org,event,device,secret,"owner.update.reports")
         return p,row
 
+    def require_store_inventory_read(self,client,token,org,event,device,secret):
+        p,row,_=self._session(client,token,org,event,device,secret,"owner.db.inventory")
+        return p,row
+
     def require_summary_read(self,client,token,org,event,device,secret):
         _,row,_=self._session(client,token,org,event,device,secret,"owner.summary.read")
         return row

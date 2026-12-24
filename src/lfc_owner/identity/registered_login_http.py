@@ -7,6 +7,7 @@ from .bound_bench_check import ROUTE as WAKE_ROUTE, SCOPES as WAKE_SCOPES
 from .registered_diagnostics import ROUTE as DIAGNOSTICS_ROUTE,SCOPE as DIAGNOSTICS_SCOPE,COMMAND as DIAGNOSTICS_COMMAND
 
 from .registered_reports import is_report_view,SCOPE as REPORT_SCOPE
+from .registered_store_inventory import is_inventory_view,ROUTE as INVENTORY_ROUTE,SCOPE as INVENTORY_SCOPE,COMMAND as INVENTORY_COMMAND
 
 STATUS_ROUTE=re.compile(r"/owner/v1/(windows|android)/orgs/([a-f0-9-]{36})/events/([a-f0-9-]{36})/devices/([a-f0-9-]{36})/(enroll|session-open|session-status|session-close|update-status)")
 
@@ -17,8 +18,11 @@ def require_bound_token(login,peer,token,path,raw=None):
         if target is not None:login.require_wake()
         else:
             target=DIAGNOSTICS_ROUTE.fullmatch(path)
-            if target is None:raise ValueError("Registered login restricted scope.")
-            login.require_diagnostics()
+            if target is not None:login.require_diagnostics()
+            else:
+                target=INVENTORY_ROUTE.fullmatch(path)
+                if target is None or not is_inventory_view(raw):raise ValueError("Registered login restricted scope.")
+                login.require_store_inventory()
     client,org,event,device,command=target.groups()
     if (org,event)!=(login.org,login.event):raise ValueError("Registered login scope denied.")
     login.authorize_token(client,device,peer,token)
@@ -32,6 +36,8 @@ def require_bound_token(login,peer,token,path,raw=None):
         login.require_reports()
         if REPORT_SCOPE not in login.sessions.validators[client].authenticate(token).scopes:
             raise ValueError("Registered reports scope denied.")
+    if command==INVENTORY_COMMAND and INVENTORY_SCOPE not in login.sessions.validators[client].authenticate(token).scopes:
+        raise ValueError("Registered store inventory scope denied.")
     return client,command
 
 

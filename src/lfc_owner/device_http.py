@@ -44,9 +44,10 @@ class BoundOwnerServer(HTTPServer):
                 or login.wake_actions is not None and provider.bench_check.actions is not login.wake_actions
                 or provider.registered_diagnostics is not login.diagnostics
                 or provider.registered_reports is not login.reports
+                or provider.registered_store_inventory is not login.store_inventory
                 or provider.level0 is not None):
             raise ValueError("Exact registered wake capability required.")
-        if login is None and (provider.registered_diagnostics is not None or provider.registered_reports is not None):
+        if login is None and (provider.registered_diagnostics is not None or provider.registered_reports is not None or provider.registered_store_inventory is not None):
             raise ValueError("Registered diagnostics require registered login.")
         self.login=login
         self.provider,self.bind=provider,str(ip)

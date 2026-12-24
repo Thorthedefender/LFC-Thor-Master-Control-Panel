@@ -34,7 +34,7 @@ class BoundOwnerProvider:
                     for client,rows in by.items()}
         self.proof=OwnerRequestProof(self.gates)
         self._peers={row.device_id:row.ipv6 for row in inventory}
-        self._peer_lock=RLock();self.level0=None;self.bench_check=None;self.registered_diagnostics=None;self.registered_reports=None
+        self._peer_lock=RLock();self.level0=None;self.bench_check=None;self.registered_diagnostics=None;self.registered_reports=None;self.registered_store_inventory=None
 
     def configure_level0(self,*,devices=None,promotions=None):
         """Trusted local synthetic injection; never a network command."""
@@ -60,6 +60,15 @@ class BoundOwnerProvider:
                 raise ValueError("Exact registered reports required.")
             reports.recheck()
             self.registered_reports=reports
+
+    def configure_registered_store_inventory(self,inventory):
+        from .registered_store_inventory import RegisteredStoreInventory
+        with self._peer_lock:
+            if (self.registered_store_inventory is not None or type(inventory) is not RegisteredStoreInventory
+                    or inventory.login.sessions is not self.provider.sessions or inventory.login.store_inventory is not inventory):
+                raise ValueError("Exact registered store inventory required.")
+            inventory.recheck()
+            self.registered_store_inventory=inventory
 
     def configure_bench_check(self,actions):
         """Trusted test-host injection only, not a remote configuration command."""
@@ -106,6 +115,17 @@ class BoundOwnerProvider:
                     principal,session=self.provider.sessions.require_report_read(client,token,org,event,device,body["session"])
                     if principal.actor_id!=exact.principal.actor_id:raise ValueError("Registered reports actor denied.")
                     return 200,self.registered_reports.report(session,body["target_id"])
+            if command=="db-status":
+                from .registered_store_inventory import is_inventory_view,VIEW
+                if is_inventory_view(exact.request.body):
+                    if self.registered_store_inventory is None:raise ValueError("Registered store inventory denied.")
+                    body=decode_canonical(exact.request.body)
+                    if set(body)!={"session","inventory_view","target_id"} or body["inventory_view"]!=VIEW:
+                        raise ValueError("Exact registered store inventory fields required.")
+                    client,org,event,device,_=ROUTE.fullmatch(path).groups()
+                    principal,session=self.provider.sessions.require_store_inventory_read(client,token,org,event,device,body["session"])
+                    if principal.actor_id!=exact.principal.actor_id:raise ValueError("Registered inventory actor denied.")
+                    return 200,self.registered_store_inventory.inventory(session,body["target_id"])
             if command=="server-diagnostics" and self.registered_diagnostics is not None:
                 from .registered_diagnostics import SCOPE
                 client,org,event,device,_=ROUTE.fullmatch(path).groups()
