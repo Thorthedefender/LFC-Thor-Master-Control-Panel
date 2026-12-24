@@ -1,6 +1,7 @@
 #include "../native/windows/connector/bound_transport.hpp"
 #include "../native/windows/api/client.hpp"
 #include "../native/windows/api/host_sample.hpp"
+#include "../native/windows/api/report_view.hpp"
 #include "../native/windows/api/operation_journal.hpp"
 #include "windows_level0_selection.hpp"
 #include "windows_bench_check.hpp"
@@ -59,7 +60,7 @@ int main(int argc,char**argv){
     if(argc!=2&&argc!=3){return 2;}
     test_level0::run();
     std::string root=argv[1];
-    if(argc==3&&(std::string(argv[2])=="registered"||std::string(argv[2])=="registered-wake"||std::string(argv[2])=="registered-diagnostics"||std::string(argv[2])=="registered-both")){
+    if(argc==3&&(std::string(argv[2])=="registered"||std::string(argv[2])=="registered-wake"||std::string(argv[2])=="registered-diagnostics"||std::string(argv[2])=="registered-both"||std::string(argv[2])=="registered-reports"||std::string(argv[2])=="registered-no-reports")){
         auto raw=read(root+"/profile.json"),ca=read(root+"/independent.txt"),pin=read(root+"/profile-pin.txt");
         bool denied=false;try{(void)parse_registered_profile(raw,ca,std::string(64,'0'),hash);}catch(...){denied=true;}assert(denied);
         auto profile=parse_registered_profile(raw,ca,pin,hash);
@@ -86,6 +87,24 @@ int main(int argc,char**argv){
             denied=false;try{(void)client.server_diagnostics("11111111-1111-4111-8111-111111111111");}catch(...){denied=true;}assert(denied);
         }else{
             denied=false;try{(void)client.registered_host_diagnostics();}catch(...){denied=true;}assert(denied);
+        }
+        if(std::string(argv[2])=="registered-reports"){
+            auto display=client.registered_update_reports();
+            assert(display.find("UPDATE_ROLLBACK_VERIFIED")!=std::string::npos&&display.find("sequence 1")!=std::string::npos
+                &&display.find("READ ONLY")!=std::string::npos);
+            auto ts=static_cast<std::int64_t>(std::time(nullptr));
+            Object test{{"schema_version",Json{std::int64_t(1)}},{"profile",Json{std::string("test")}},{"status",Json{std::string("busy")}},
+                {"observed_at",Json{ts}},{"rows",Json{Array{}}},{"live_health_verified",Json{false}},{"operations_enabled",Json{false}}};
+            Object envelope{{"target_id",Json{profile.event}},{"reports",Json{test}}};
+            assert(registered_reports_text(Json{envelope},profile.event,ts).find("busy")!=std::string::npos);
+            for(auto state:{"busy","unavailable"}){
+                test["status"]=Json{std::string(state)};test["rows"]=Json{Array{Json{Object{}}}};envelope["reports"]=Json{test};
+                denied=false;try{(void)registered_reports_text(Json{envelope},profile.event,ts);}catch(...){denied=true;}assert(denied);
+            }
+            test["rows"]=Json{Array{}};test["observed_at"]=Json{ts-31};envelope["reports"]=Json{test};
+            denied=false;try{(void)registered_reports_text(Json{envelope},profile.event,ts);}catch(...){denied=true;}assert(denied);
+        }else{
+            denied=false;try{(void)client.registered_update_reports();}catch(...){denied=true;}assert(denied);
         }
         denied=false;try{client.targets();}catch(...){denied=true;}assert(denied);
         const std::string request="44444444-4444-4444-8444-444444444444";
