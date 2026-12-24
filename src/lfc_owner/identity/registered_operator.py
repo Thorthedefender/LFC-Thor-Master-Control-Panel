@@ -130,6 +130,25 @@ def serve(args,config):
             if args.registered_status_config_sha256 is not None:
                 need(args.registered_status_config_sha256==reports.data["status_config_sha256"])
             login.configure_reports(reports)
+        inventory=None
+        if getattr(args,"registered_store_inventory_config",None) is not None:
+            from .registered_store_inventory import RegisteredStoreInventory,disjoint
+            inventory=RegisteredStoreInventory(config,login,args.registered_store_inventory_config,
+                args.registered_store_inventory_config_sha256,args.test_update_status_config,
+                args.registered_store_inventory_report_config,args.registered_store_inventory_relay_config)
+            if args.registered_status_config_sha256 is not None:
+                need(args.registered_status_config_sha256==inventory.data["status_config_sha256"])
+            if diagnostics is not None:
+                need(diagnostics.data["status_config_sha256"]==inventory.data["status_config_sha256"]
+                     and diagnostics.data["host_binding_sha256"]==inventory.data["host_binding_sha256"]
+                     and all(disjoint(a,b) for a in (diagnostics.path.parent,diagnostics.root) for b in
+                         (inventory.path.parent,inventory.store[0].parent,inventory.report_config[0].parent)))
+            if reports is not None:
+                need(inventory.report_config==reports.report_config and inventory.status==reports.status
+                     and all(inventory.data[k]==reports.data[k] for k in ("bench_profile_sha256","host_binding_sha256"))
+                     and disjoint(inventory.path.parent,reports.path.parent)
+                     and disjoint(inventory.store[0].parent,reports.path.parent))
+            login.configure_store_inventory(inventory)
         wake=nullcontext(None)
         if args.registered_wake_config is not None:
             from .registered_wake import open_wake,config_snapshot,approved_ca
@@ -139,6 +158,15 @@ def serve(args,config):
                 need(disjoint(separate[0].parent,reports.report_config[0].parent)
                      and separate[4]!=reports.report_config[4] and separate[8]!=reports.report_config[8]
                      and approved_ca(separate[6],args.registered_wake_ca_sha256)!=approved_ca(reports.report_config[6],reports.data["report_ca_sha256"]))
+            if inventory is not None:
+                from .registered_store_inventory import disjoint
+                separate=config_snapshot(args.registered_wake_config,args.registered_wake_config_sha256,"wake_proof")
+                wake_key=approved_ca(separate[6],args.registered_wake_ca_sha256)
+                ledger=args.registered_wake_ledger.absolute()
+                need(all(disjoint(ledger,p) and disjoint(separate[0].parent,p) for p in
+                         (inventory.path.parent,inventory.store[0].parent,inventory.report_config[0].parent)))
+                for prior in (inventory.store,inventory.report_config):
+                    need(separate[4]!=prior[4] and separate[8]!=prior[8] and wake_key!=approved_ca(prior[6]))
             wake=open_wake(config,login,args.test_update_status_config,args.registered_status_config_sha256,
                            args.registered_wake_config,args.registered_wake_config_sha256,args.registered_wake_ca_sha256,
                            args.registered_wake_ledger)
@@ -148,11 +176,12 @@ def serve(args,config):
             if actions is not None:bound.configure_bench_check(actions)
             if diagnostics is not None:bound.configure_registered_diagnostics(diagnostics)
             if reports is not None:bound.configure_registered_reports(reports)
+            if inventory is not None:bound.configure_registered_store_inventory(inventory)
             with BoundOwnerServer(config,args.test_device_bind_ipv6,args.port,policy,bound,login=login) as server:
                 print(json.dumps({"service":"LFC-Thor-Master-Control-Panel","host":server.bind,"port":server.server_port,
                     "profile":"test","mode":"registered-status-with-test-check" if actions is not None else "registered-status-with-diagnostics" if diagnostics is not None else "registered-status-only","registered_profile_sha256":login.profile_sha,
                     "certificate_sha256":args.registered_tls_cert_sha256,"org_id":login.org,"event_id":login.event,
-                    "transport":"https","registered_host_diagnostics":diagnostics is not None,"registered_reports":reports is not None,"production_authorized":False},sort_keys=True),flush=True)
+                    "transport":"https","registered_host_diagnostics":diagnostics is not None,"registered_reports":reports is not None,"registered_store_inventory":inventory is not None,"production_authorized":False},sort_keys=True),flush=True)
                 def stop(_signum,_frame):raise KeyboardInterrupt
                 signal.signal(signal.SIGTERM,stop)
                 try:server.serve_forever(poll_interval=.1)
