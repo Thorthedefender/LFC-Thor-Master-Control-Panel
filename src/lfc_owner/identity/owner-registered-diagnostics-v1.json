@@ -1,0 +1,13 @@
+{
+  "schema_version": 1,
+  "profile": "test",
+  "bound_only": true,
+  "command": "server-diagnostics",
+  "scope": "owner.server.diagnostics",
+  "fields": ["session", "target_id"],
+  "target_id": "registered_event_id",
+  "response_fields": ["target_id", "host_sample", "worker_health_verified"],
+  "worker_health_verified": false,
+  "operations_enabled": false,
+  "production_authorized": false
+}

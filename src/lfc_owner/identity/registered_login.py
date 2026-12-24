@@ -198,6 +198,7 @@ class RegisteredOwnerLogin:
         self.devices={d.device_id:d for d in devices}
         self.pending={};self.tokens={};self.lock=RLock();self.active=True
         self.wake_actions=None;self._wake_recheck=None
+        self.diagnostics=None
         contract=json.loads(files("lfc_owner.identity").joinpath("owner-registered-login-v1.json").read_text())
         need(contract=={"version":"1.0.0","profile":"test","issuer":ISSUER,"realm":"owner","client_audiences":CLIENTS,
             "route":"/owner-login/v1/{client}/devices/{device_id}/{command}",
@@ -214,6 +215,18 @@ class RegisteredOwnerLogin:
     def reopen(cls,config,root,expected_profile_sha,*,clock=time,tick=monotonic):
         root,value,records=read_registered_profile(root,expected_profile_sha)
         return cls(config,root,value["actor"],value["subject"],value["org"],value["event"],records,expected_profile_sha,clock=clock,tick=tick)
+
+    def configure_diagnostics(self,diagnostics):
+        from .registered_diagnostics import RegisteredDiagnostics
+        with self.lock:
+            need(self.active and self.diagnostics is None and not self.pending and not self.tokens
+                 and type(diagnostics) is RegisteredDiagnostics and diagnostics.login is self)
+            diagnostics.recheck()
+            self.diagnostics=diagnostics
+
+    def require_diagnostics(self):
+        need(self.active and self.diagnostics is not None)
+        self.diagnostics.recheck()
 
     def configure_wake(self,actions,recheck):
         from ..level0.wake_actions import BenchCheckActions
@@ -315,6 +328,10 @@ class RegisteredOwnerLogin:
                 self.require_wake()
                 from .registered_wake import SCOPES as WAKE_SCOPES
                 scopes+=" "+" ".join(WAKE_SCOPES)
+            if self.diagnostics is not None:
+                self.require_diagnostics()
+                from .registered_diagnostics import SCOPE as DIAGNOSTICS_SCOPE
+                scopes+=" "+DIAGNOSTICS_SCOPE
             need(self._mfa(password,otp))
             token=self.issuers[client].issue(self.subject,scopes)
             claim=self.issuers[client].inspect(token)

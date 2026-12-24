@@ -34,13 +34,23 @@ class BoundOwnerProvider:
                     for client,rows in by.items()}
         self.proof=OwnerRequestProof(self.gates)
         self._peers={row.device_id:row.ipv6 for row in inventory}
-        self._peer_lock=RLock();self.level0=None;self.bench_check=None
+        self._peer_lock=RLock();self.level0=None;self.bench_check=None;self.registered_diagnostics=None
 
     def configure_level0(self,*,devices=None,promotions=None):
         """Trusted local synthetic injection; never a network command."""
         with self._peer_lock:
             if self.level0 is not None:raise ValueError("Level 0 adapters already configured")
             self.level0=BoundLevel0(self,devices,promotions)
+
+    def configure_registered_diagnostics(self,diagnostics):
+        from .registered_diagnostics import RegisteredDiagnostics
+        with self._peer_lock:
+            if (self.registered_diagnostics is not None or type(diagnostics) is not RegisteredDiagnostics
+                    or diagnostics.login.sessions is not self.provider.sessions
+                    or diagnostics.login.diagnostics is not diagnostics):
+                raise ValueError("Exact registered diagnostics required.")
+            diagnostics.recheck()
+            self.registered_diagnostics=diagnostics
 
     def configure_bench_check(self,actions):
         """Trusted test-host injection only, not a remote configuration command."""
@@ -76,6 +86,16 @@ class BoundOwnerProvider:
             if command in LEVEL0_COMMANDS:
                 if self.level0 is None:return 503,{"code":"UNAVAILABLE"}
                 return self.level0.invoke(exact,token)
+            if command=="server-diagnostics" and self.registered_diagnostics is not None:
+                from .registered_diagnostics import SCOPE
+                client,org,event,device,_=ROUTE.fullmatch(path).groups()
+                body=decode_canonical(exact.request.body)
+                if type(body) is not dict or set(body)!={"session","target_id"}:
+                    raise ValueError("Exact registered diagnostics fields required.")
+                principal,session=self.provider.sessions.require_server_action(client,token,org,event,device,body["session"],SCOPE)
+                if principal.actor_id!=exact.principal.actor_id:
+                    raise ValueError("Registered diagnostics actor denied.")
+                return 200,self.registered_diagnostics.report(session,body["target_id"])
             status,result=self.provider.invoke(exact.request.path,token,decode_canonical(exact.request.body))
             if command=="revoke" and status==200 and result=={"state":"revoked"}:
                 self.gates[client].revoke(device)

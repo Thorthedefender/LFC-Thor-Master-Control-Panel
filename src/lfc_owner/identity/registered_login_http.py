@@ -4,6 +4,7 @@ import re
 from lfc_foundation.security import SecretValue
 from lfc_foundation.values import decode_canonical
 from .bound_bench_check import ROUTE as WAKE_ROUTE, SCOPES as WAKE_SCOPES
+from .registered_diagnostics import ROUTE as DIAGNOSTICS_ROUTE,SCOPE as DIAGNOSTICS_SCOPE,COMMAND as DIAGNOSTICS_COMMAND
 
 STATUS_ROUTE=re.compile(r"/owner/v1/(windows|android)/orgs/([a-f0-9-]{36})/events/([a-f0-9-]{36})/devices/([a-f0-9-]{36})/(enroll|session-open|session-status|session-close|update-status)")
 
@@ -11,8 +12,11 @@ def require_bound_token(login,peer,token,path):
     target=STATUS_ROUTE.fullmatch(path)
     if target is None:
         target=WAKE_ROUTE.fullmatch(path)
-        if target is None:raise ValueError("Registered login restricted scope.")
-        login.require_wake()
+        if target is not None:login.require_wake()
+        else:
+            target=DIAGNOSTICS_ROUTE.fullmatch(path)
+            if target is None:raise ValueError("Registered login restricted scope.")
+            login.require_diagnostics()
     client,org,event,device,command=target.groups()
     if (org,event)!=(login.org,login.event):raise ValueError("Registered login scope denied.")
     login.authorize_token(client,device,peer,token)
@@ -20,6 +24,8 @@ def require_bound_token(login,peer,token,path):
         principal=login.sessions.validators[client].authenticate(token)
         if WAKE_SCOPES[command] not in principal.scopes:
             raise ValueError("Registered wake scope denied.")
+    if command==DIAGNOSTICS_COMMAND and DIAGNOSTICS_SCOPE not in login.sessions.validators[client].authenticate(token).scopes:
+        raise ValueError("Registered diagnostics scope denied.")
     return client,command
 
 
