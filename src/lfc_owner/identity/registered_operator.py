@@ -122,9 +122,23 @@ def serve(args,config):
             if args.registered_status_config_sha256 is not None:
                 need(args.registered_status_config_sha256==diagnostics.data["status_config_sha256"])
             login.configure_diagnostics(diagnostics)
+        reports=None
+        if args.registered_reports_config is not None:
+            from .registered_reports import RegisteredReports
+            reports=RegisteredReports(config,login,args.registered_reports_config,args.registered_reports_config_sha256,
+                                      args.test_update_status_config,args.registered_reports_relay_config)
+            if args.registered_status_config_sha256 is not None:
+                need(args.registered_status_config_sha256==reports.data["status_config_sha256"])
+            login.configure_reports(reports)
         wake=nullcontext(None)
         if args.registered_wake_config is not None:
-            from .registered_wake import open_wake
+            from .registered_wake import open_wake,config_snapshot,approved_ca
+            if reports is not None:
+                separate=config_snapshot(args.registered_wake_config,args.registered_wake_config_sha256,"wake_proof")
+                from .registered_reports import disjoint
+                need(disjoint(separate[0].parent,reports.report_config[0].parent)
+                     and separate[4]!=reports.report_config[4] and separate[8]!=reports.report_config[8]
+                     and approved_ca(separate[6],args.registered_wake_ca_sha256)!=approved_ca(reports.report_config[6],reports.data["report_ca_sha256"]))
             wake=open_wake(config,login,args.test_update_status_config,args.registered_status_config_sha256,
                            args.registered_wake_config,args.registered_wake_config_sha256,args.registered_wake_ca_sha256,
                            args.registered_wake_ledger)
@@ -133,11 +147,12 @@ def serve(args,config):
             bound=BoundOwnerProvider(config,provider,tuple(login.devices.values()))
             if actions is not None:bound.configure_bench_check(actions)
             if diagnostics is not None:bound.configure_registered_diagnostics(diagnostics)
+            if reports is not None:bound.configure_registered_reports(reports)
             with BoundOwnerServer(config,args.test_device_bind_ipv6,args.port,policy,bound,login=login) as server:
                 print(json.dumps({"service":"LFC-Thor-Master-Control-Panel","host":server.bind,"port":server.server_port,
                     "profile":"test","mode":"registered-status-with-test-check" if actions is not None else "registered-status-with-diagnostics" if diagnostics is not None else "registered-status-only","registered_profile_sha256":login.profile_sha,
                     "certificate_sha256":args.registered_tls_cert_sha256,"org_id":login.org,"event_id":login.event,
-                    "transport":"https","registered_host_diagnostics":diagnostics is not None,"production_authorized":False},sort_keys=True),flush=True)
+                    "transport":"https","registered_host_diagnostics":diagnostics is not None,"registered_reports":reports is not None,"production_authorized":False},sort_keys=True),flush=True)
                 def stop(_signum,_frame):raise KeyboardInterrupt
                 signal.signal(signal.SIGTERM,stop)
                 try:server.serve_forever(poll_interval=.1)

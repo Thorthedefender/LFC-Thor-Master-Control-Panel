@@ -1,0 +1,135 @@
+"""Actual scoped registered TEST P-256/MFA report view via private host TLS relay."""
+from base64 import b64encode,b64decode
+from contextlib import contextmanager
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Thread
+from time import time
+from unittest.mock import patch
+import http.client,json,ssl,sys,subprocess
+
+from cryptography.hazmat.primitives import hashes,serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"src"))
+
+def digest(raw):return sha256(raw).hexdigest()
+
+def run(candidate,artifact,foundation,profile,report_config,report_key,status_config,host_sha,*portable):
+    sys.path.insert(0,str(artifact))
+    import lfc_owner
+    assert str(lfc_owner.__file__).startswith(str(artifact)+"/")
+    from lfc_owner.bootstrap import verified_foundation
+    from bound_owner_connector import certificate
+    with verified_foundation(candidate),TemporaryDirectory(prefix="lfc-registered-reports-") as td:
+        from lfc_foundation.config import Config
+        from lfc_foundation.identity.owner_device import OwnerDevice
+        from lfc_foundation.security import SecretValue,TlsServerPolicy
+        from lfc_foundation.values import new_id,encode_canonical
+        from lfc_owner.identity.sessions import CLIENTS
+        from lfc_owner.identity.registered_login import RegisteredOwnerLogin,initialize,_otp
+        from lfc_owner.identity.registered_reports import RegisteredReports
+        from lfc_owner.identity.provider import OwnerIdentityProvider
+        from lfc_owner.identity.bound_provider import BoundOwnerProvider
+        from lfc_owner.device_http import Handler,BoundOwnerServer
+        from lfc_owner.updates.gateway import load_fixture_config
+        root=Path(td);config=Config(profile="test");scope=json.loads(report_config.read_bytes())
+        org,event=scope["org_id"],scope["event_id"]
+        actor,subject=new_id(),new_id()
+        devices={c:new_id() for c in CLIENTS};peers={"windows":"fd12::10","android":"fd12::11"}
+        keys={c:ec.generate_private_key(ec.SECP256R1()) for c in CLIENTS}
+        rows=tuple(OwnerDevice(devices[c],actor,CLIENTS[c],peers[c],keys[c].public_key().public_bytes(
+            serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)) for c in CLIENTS)
+        password=SecretValue(b"synthetic long owner password");seed=SecretValue(bytes(range(32)))
+        now=[int(time())-30];clock=lambda:now[0];identity=root/"identity"
+        pin=initialize(identity,actor,subject,org,event,rows,password,seed,confirm_test_only=True)
+        cert,key=certificate(root,"device","::1")
+        ca=report_config.parent/scope["ca_file"];out=root/"reports";out.mkdir(mode=0o700)
+        cmd=[sys.executable,"-E",str(foundation/"scripts/operator/benchctl.py"),"--profile",str(profile),
+             "owner-registered-reports-plan","--expected-profile-sha256",digest(profile.read_bytes()),
+             "--report-config",str(report_config),"--expected-report-config-sha256",digest(report_config.read_bytes()),
+             "--report-certificate-sha256",digest(ssl.PEM_cert_to_DER_cert(ca.read_text())),"--report-tls-key",str(report_key),
+             "--status-config",str(status_config),"--expected-status-config-sha256",digest(status_config.read_bytes()),
+             "--expected-host-binding-sha256",host_sha,"--registered-profile-root",str(identity),
+             "--registered-profile-sha256",pin,"--output-dir",str(out)]
+        reviewed=json.loads(subprocess.run(cmd,check=True,capture_output=True,timeout=30).stdout)
+        cap=Path(reviewed["config"]);capsha=reviewed["config_sha256"]
+        assert not reviewed["activated"]
+        ctx=ssl.create_default_context(cafile=str(cert));selected=[None];old=Handler.do_POST
+        def simulate(self):
+            if selected[0] is not None:self.client_address=(selected[0],self.client_address[1],0,0)
+            return old(self)
+        def reopen():return RegisteredOwnerLogin.reopen(config,identity,pin,clock=clock)
+        @contextmanager
+        def server_for(login,reports=None):
+            bound=BoundOwnerProvider(config,OwnerIdentityProvider(login.sessions,updates=load_fixture_config(status_config)),rows)
+            if reports is not None:bound.configure_registered_reports(reports)
+            with BoundOwnerServer(config,"::1",0,TlsServerPolicy(cert,key),bound,login=login) as server:
+                t=Thread(target=server.serve_forever,daemon=True);t.start()
+                def post(path,body,headers=None):
+                    conn=http.client.HTTPSConnection("::1",server.server_port,context=ctx,timeout=8)
+                    try:
+                        conn.request("POST",path,encode_canonical(body),headers={"Content-Type":"application/json",**(headers or {})})
+                        r=conn.getresponse();return r.status,json.loads(r.read())
+                    finally:conn.close()
+                post.origin=f"https://[::1]:{server.server_port}"
+                try:yield post
+                finally:server.shutdown();t.join(3)
+        def path(c,command):return f"/owner/v1/{c}/orgs/{org}/events/{event}/devices/{devices[c]}/{command}"
+        def call(post,c,token,command,body=None,replay=False):
+            body={} if body is None else body;route=path(c,command);auth={"Authorization":"Bearer "+token}
+            code,h=post("/owner-device/v1/challenge",{"path":route,"body_b64":b64encode(encode_canonical(body)).decode()},auth)
+            if code!=200:return code,h
+            sig=keys[c].sign(b64decode(h["message_b64"]),ec.ECDSA(hashes.SHA256()))
+            headers={**auth,"X-LFC-Challenge-ID":h["challenge_id"],"X-LFC-Signature":b64encode(sig).decode()}
+            result=post(route,body,headers)
+            if replay:assert post(route,body,headers)[0]==403
+            return result
+        def connect(post,c):
+            selected[0]=peers[c];base=f"/owner-login/v1/{c}/devices/{devices[c]}"
+            code,ch=post(base+"/challenge",{});assert code==200
+            sig=keys[c].sign(b64decode(ch["message_b64"]),ec.ECDSA(hashes.SHA256()))
+            code,r=post(base+"/complete",{"challenge_id":ch["challenge_id"],"signature_b64":b64encode(sig).decode(),
+                    "password":password.reveal_text(),"otp":_otp(seed.reveal_bytes(),now[0]//30)})
+            assert code==200,r
+            token=r["access_token"];assert call(post,c,token,"enroll")[0]==200
+            code,r=call(post,c,token,"session-open");assert code==200
+            return token,r["session"]
+        def view(session):return {"session":session,"report_view":"recent-outcomes","target_id":event}
+        with patch.object(Handler,"do_POST",simulate):
+            login=reopen()
+            with server_for(login) as post:
+                a,sa=connect(post,"windows")
+                assert call(post,"windows",a,"update-status",view(sa))[0]==403
+            login.close();now[0]+=30;login=reopen()
+            try:RegisteredReports(config,login,cap,"0"*64,status_config,report_config);raise AssertionError("Wrong capability accepted")
+            except ValueError:pass
+            reports=RegisteredReports(config,login,cap,capsha,status_config,report_config);login.configure_reports(reports)
+            with server_for(login,reports) as post:
+                a,sa=connect(post,"windows")
+                code,row=call(post,"windows",a,"update-status",view(sa),replay=True)
+                assert code==200,row
+                assert set(row)=={"target_id","reports"} and row["target_id"]==event
+                assert row["reports"]["status"]=="available" and row["reports"]["rows"][-1]["code"]=="UPDATE_ROLLBACK_VERIFIED"
+                assert not row["reports"]["operations_enabled"] and not row["reports"]["live_health_verified"]
+                assert call(post,"windows",a,"update-status",{"session":sa})[0]==200
+                for wrong in ({**view(sa),"target_id":new_id()},{**view(sa),"path":"/etc"},{**view(sa),"report_view":"raw"}):
+                    assert call(post,"windows",a,"update-status",wrong)[0]==403
+                assert call(post,"windows",a,"db-status",{"session":sa})[0]==403
+                now[0]+=30;b,sb=connect(post,"android")
+                assert call(post,"android",b,"update-status",view(sb))[0]==200
+                assert call(post,"android",b,"update-status",view(sa))[0]==403
+                assert call(post,"android",a,"update-status",view(sa))[0]==403
+                proof_path=report_config.parent/scope["report_proof"];old_proof=proof_path.read_bytes()
+                proof_path.write_bytes(b"x"*48)
+                try:assert call(post,"android",b,"update-status",view(sb))[0]==403
+                finally:proof_path.write_bytes(old_proof)
+                assert call(post,"android",b,"update-status",view(sb))[0]==200
+                assert call(post,"android",b,"session-close",{"session":sb})[0]==200
+                assert call(post,"android",b,"update-status",view(sb))[0]==403
+            login.close()
+        print("PASS: actual independent signed host reports and registered P256/MFA TLS both scopes, default/role/peer/session/replay/target/config/operation denials; legacy status unchanged.",flush=True)
+
+if __name__=="__main__":run(*(Path(x).resolve() for x in sys.argv[1:8]),sys.argv[8],*(Path(x).resolve() for x in sys.argv[9:]))

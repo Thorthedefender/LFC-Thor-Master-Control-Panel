@@ -6,9 +6,11 @@ from lfc_foundation.values import decode_canonical
 from .bound_bench_check import ROUTE as WAKE_ROUTE, SCOPES as WAKE_SCOPES
 from .registered_diagnostics import ROUTE as DIAGNOSTICS_ROUTE,SCOPE as DIAGNOSTICS_SCOPE,COMMAND as DIAGNOSTICS_COMMAND
 
+from .registered_reports import is_report_view,SCOPE as REPORT_SCOPE
+
 STATUS_ROUTE=re.compile(r"/owner/v1/(windows|android)/orgs/([a-f0-9-]{36})/events/([a-f0-9-]{36})/devices/([a-f0-9-]{36})/(enroll|session-open|session-status|session-close|update-status)")
 
-def require_bound_token(login,peer,token,path):
+def require_bound_token(login,peer,token,path,raw=None):
     target=STATUS_ROUTE.fullmatch(path)
     if target is None:
         target=WAKE_ROUTE.fullmatch(path)
@@ -26,6 +28,10 @@ def require_bound_token(login,peer,token,path):
             raise ValueError("Registered wake scope denied.")
     if command==DIAGNOSTICS_COMMAND and DIAGNOSTICS_SCOPE not in login.sessions.validators[client].authenticate(token).scopes:
         raise ValueError("Registered diagnostics scope denied.")
+    if command=="update-status" and is_report_view(raw):
+        login.require_reports()
+        if REPORT_SCOPE not in login.sessions.validators[client].authenticate(token).scopes:
+            raise ValueError("Registered reports scope denied.")
     return client,command
 
 
