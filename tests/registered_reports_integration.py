@@ -17,7 +17,9 @@ sys.path.insert(0,str(ROOT/"src"))
 
 def digest(raw):return sha256(raw).hexdigest()
 
-def run(candidate,artifact,foundation,profile,report_config,report_key,status_config,host_sha,*portable):
+def run(candidate,artifact,foundation,profile,report_config,report_key,status_config,host_sha,*portable,history=None):
+    if history is not None:
+        assert len(history)==2 and all(type(n) is int and 1<=n<=2147483647 for n in history) and history[0]<history[1]
     sys.path.insert(0,str(artifact))
     import lfc_owner
     assert str(lfc_owner.__file__).startswith(str(artifact)+"/")
@@ -112,7 +114,12 @@ def run(candidate,artifact,foundation,profile,report_config,report_key,status_co
                 code,row=call(post,"windows",a,"update-status",view(sa),replay=True)
                 assert code==200,row
                 assert set(row)=={"target_id","reports"} and row["target_id"]==event
-                assert row["reports"]["status"]=="available" and row["reports"]["rows"][-1]["code"]=="UPDATE_ROLLBACK_VERIFIED"
+                assert row["reports"]["status"]=="available"
+                if history is None:
+                    assert row["reports"]["rows"][-1]["code"]=="UPDATE_ROLLBACK_VERIFIED"
+                else:
+                    observed={(entry["code"],entry["release_sequence"]) for entry in row["reports"]["rows"]}
+                    assert {("UPDATE_ROLLBACK_VERIFIED",history[0]),("UPDATE_ACTIVATED",history[1])}<=observed,observed
                 assert not row["reports"]["operations_enabled"] and not row["reports"]["live_health_verified"]
                 assert call(post,"windows",a,"update-status",{"session":sa})[0]==200
                 for wrong in ({**view(sa),"target_id":new_id()},{**view(sa),"path":"/etc"},{**view(sa),"report_view":"raw"}):
@@ -189,13 +196,19 @@ def run(candidate,artifact,foundation,profile,report_config,report_key,status_co
                             for name,raw in files.items():
                                 fd=os.open(fixture/name,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
                                 with os.fdopen(fd,"wb") as f:f.write(raw)
+                            expected=list(map(str,history)) if enabled and history is not None else []
                             if client=="windows":
-                                subprocess.run([str(binary),str(fixture),"registered-reports" if enabled else "registered-no-reports"],check=True,timeout=60)
+                                subprocess.run([str(binary),str(fixture),"registered-reports" if enabled else "registered-no-reports",*expected],check=True,timeout=60)
                             else:
                                 subprocess.run(["java","-cp",os.pathsep.join((str(classes),str(jar))),
-                                                "lfc.owner.android.api.RegisteredOwnerReportsAndroidProbe",str(fixture),"enabled" if enabled else "disabled"],check=True,timeout=60)
+                                                "lfc.owner.android.api.RegisteredOwnerReportsAndroidProbe",str(fixture),"enabled" if enabled else "disabled",*expected],check=True,timeout=60)
                         finally:srv.shutdown();th.join(3);nl.close()
             print("PASS: both native portable protocol probes used actual TLS/MFA with separate default-denied and enabled reports, no physical install.",flush=True)
         print("PASS: actual independent signed host reports and registered P256/MFA TLS both scopes, default/role/peer/session/replay/target/config/operation denials; legacy status unchanged.",flush=True)
 
-if __name__=="__main__":run(*(Path(x).resolve() for x in sys.argv[1:8]),sys.argv[8],*(Path(x).resolve() for x in sys.argv[9:]))
+if __name__=="__main__":
+    args=sys.argv[1:];history=None
+    if "--history" in args:
+        i=args.index("--history");assert i==len(args)-3
+        history=tuple(map(int,args[i+1:]));args=args[:i]
+    run(*(Path(x).resolve() for x in args[:7]),args[7],*(Path(x).resolve() for x in args[8:]),history=history)

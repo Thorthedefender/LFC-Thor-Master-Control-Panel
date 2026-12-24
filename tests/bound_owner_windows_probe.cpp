@@ -57,10 +57,11 @@ public:
 };
 int main(int argc,char**argv){
     windows_bench_check_test::run();
-    if(argc!=2&&argc!=3){return 2;}
+    if(argc!=2&&argc!=3&&argc!=5){return 2;}
+    if(argc==5&&std::string(argv[2])!="registered-reports"){return 2;}
     test_level0::run();
     std::string root=argv[1];
-    if(argc==3&&(std::string(argv[2])=="registered"||std::string(argv[2])=="registered-wake"||std::string(argv[2])=="registered-diagnostics"||std::string(argv[2])=="registered-both"||std::string(argv[2])=="registered-reports"||std::string(argv[2])=="registered-no-reports")){
+    if(argc>=3&&(std::string(argv[2])=="registered"||std::string(argv[2])=="registered-wake"||std::string(argv[2])=="registered-diagnostics"||std::string(argv[2])=="registered-both"||std::string(argv[2])=="registered-reports"||std::string(argv[2])=="registered-no-reports")){
         auto raw=read(root+"/profile.json"),ca=read(root+"/independent.txt"),pin=read(root+"/profile-pin.txt");
         bool denied=false;try{(void)parse_registered_profile(raw,ca,std::string(64,'0'),hash);}catch(...){denied=true;}assert(denied);
         auto profile=parse_registered_profile(raw,ca,pin,hash);
@@ -90,8 +91,11 @@ int main(int argc,char**argv){
         }
         if(std::string(argv[2])=="registered-reports"){
             auto display=client.registered_update_reports();
-            assert(display.find("UPDATE_ROLLBACK_VERIFIED")!=std::string::npos&&display.find("sequence 1")!=std::string::npos
-                &&display.find("READ ONLY")!=std::string::npos);
+            assert(display.find("READ ONLY")!=std::string::npos);
+            if(argc==5){
+                assert(display.find(std::string("UPDATE_ROLLBACK_VERIFIED | sequence ")+argv[3]+"\n")!=std::string::npos);
+                assert(display.find(std::string("UPDATE_ACTIVATED | sequence ")+argv[4]+"\n")!=std::string::npos);
+            }else{assert(display.find("UPDATE_ROLLBACK_VERIFIED | sequence 1\n")!=std::string::npos);}
             auto ts=static_cast<std::int64_t>(std::time(nullptr));
             Object test{{"schema_version",Json{std::int64_t(1)}},{"profile",Json{std::string("test")}},{"status",Json{std::string("busy")}},
                 {"observed_at",Json{ts}},{"rows",Json{Array{}}},{"live_health_verified",Json{false}},{"operations_enabled",Json{false}}};
