@@ -1,5 +1,6 @@
 #include "../native/windows/connector/bound_transport.hpp"
 #include "../native/windows/api/client.hpp"
+#include "../native/windows/api/host_sample.hpp"
 #include "../native/windows/api/operation_journal.hpp"
 #include "windows_level0_selection.hpp"
 #include "windows_bench_check.hpp"
@@ -7,6 +8,7 @@
 #include <openssl/x509.h>
 #include <array>
 #include <cassert>
+#include <ctime>
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -57,7 +59,7 @@ int main(int argc,char**argv){
     if(argc!=2&&argc!=3){return 2;}
     test_level0::run();
     std::string root=argv[1];
-    if(argc==3&&(std::string(argv[2])=="registered"||std::string(argv[2])=="registered-wake")){
+    if(argc==3&&(std::string(argv[2])=="registered"||std::string(argv[2])=="registered-wake"||std::string(argv[2])=="registered-diagnostics"||std::string(argv[2])=="registered-both")){
         auto raw=read(root+"/profile.json"),ca=read(root+"/independent.txt"),pin=read(root+"/profile-pin.txt");
         bool denied=false;try{(void)parse_registered_profile(raw,ca,std::string(64,'0'),hash);}catch(...){denied=true;}assert(denied);
         auto profile=parse_registered_profile(raw,ca,pin,hash);
@@ -75,11 +77,21 @@ int main(int argc,char**argv){
         OwnerClient client(transport,{profile.org,profile.event,profile.device},proof);
         client.enroll();client.open();assert(client.status().as<Object>().at("state").as<std::string>()=="verified");
         assert(!client.update_status().empty());
+        if(std::string(argv[2])=="registered-diagnostics"||std::string(argv[2])=="registered-both"){
+            auto sample=client.registered_host_diagnostics();
+            assert(sample.find("Worker health not verified")!=std::string::npos&&sample.find("Load average")!=std::string::npos);
+            auto data=client.server_diagnostics(profile.event).as<Object>();
+            data["worker_health_verified"]=Json{true};
+            denied=false;try{(void)registered_host_diagnostics_text(Json{data},profile.org,profile.event,std::time(nullptr));}catch(...){denied=true;}assert(denied);
+            denied=false;try{(void)client.server_diagnostics("11111111-1111-4111-8111-111111111111");}catch(...){denied=true;}assert(denied);
+        }else{
+            denied=false;try{(void)client.registered_host_diagnostics();}catch(...){denied=true;}assert(denied);
+        }
         denied=false;try{client.targets();}catch(...){denied=true;}assert(denied);
         const std::string request="44444444-4444-4444-8444-444444444444";
         denied=false;try{client.bench_check_review(request);}catch(...){denied=true;}assert(denied);
         Journal journal({profile.org,profile.event,profile.device});client.attach_recovery(&journal);
-        if(std::string(argv[2])=="registered-wake"){
+        if(std::string(argv[2])=="registered-wake"||std::string(argv[2])=="registered-both"){
             assert(client.fresh_registered_check());
             auto reviewed=client.bench_check_review(request);
             assert(reviewed.as<Object>().at("state").as<std::string>()=="previewed"&&!journal.read()&&!client.can_approve());

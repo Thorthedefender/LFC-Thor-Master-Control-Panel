@@ -165,7 +165,7 @@ public final class BoundOwnerTransport implements OwnerPost {
         if(registeredMode){
             try{
                 long elapsed=System.nanoTime()-registeredAt;
-                if(command==null||!command.matches("enroll|session-open|session-status|session-close|update-status|bench-check-review|bench-check-queue")
+                if(command==null||!command.matches("enroll|session-open|session-status|session-close|update-status|server-diagnostics|bench-check-review|bench-check-queue")
                    ||registeredProofHash==null||!registeredProofHash.equals(sha256(OwnerTransport.proof(proof).getBytes(StandardCharsets.US_ASCII)))
                    ||registeredClock.getAsLong()>=registeredExpires||elapsed<0||elapsed>=300_000_000_000L
                    ||("bench-check-queue".equals(command)&&!registeredFresh()))

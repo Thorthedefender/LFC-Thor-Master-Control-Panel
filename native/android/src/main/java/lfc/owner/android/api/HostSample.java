@@ -26,7 +26,23 @@ public final class HostSample {
         StringBuilder out=new StringBuilder("Registered synthetic server | TEST ONLY\nWorker: ").append(status)
             .append("\nWorker uptime: ").append(duration(number(row,"uptime_seconds"))).append("\nMaintenance: ").append(maintenance)
             .append("\nHeartbeat / timeout: ").append(interval).append(" / ").append(timeout).append(" ms\n");
-        Map<?,?> sample=object(row.get("host_sample"));keys(sample,"contract_version","profile","org_id","event_id","sampled_at_epoch","status","metrics");
+        appendMetrics(out,row.get("host_sample"),org,event,now);
+        Object events=row.get("events");if(!(events instanceof List)||((List<?>)events).size()>25)throw denied();out.append("\nRecent registered worker operations\n");
+        if(((List<?>)events).isEmpty())out.append("No events.\n");
+        for(Object raw:(List<?>)events){Map<?,?> e=object(raw);keys(e,"state","at_epoch");String state=text(e,"state");if(!state.matches("previewed|approved|executing|completed|failed|unknown"))throw denied();
+            long stamp=number(e,"at_epoch",1,now+5);out.append(state).append(" / ").append(Math.max(0,now-stamp)).append(" seconds ago\n");}
+        return out.toString();
+    }
+    public static String renderRegistered(Map<?,?> row,String org,String event,long now){
+        OwnerTransport.id(org);OwnerTransport.id(event);
+        keys(row,"target_id","host_sample","worker_health_verified");
+        if(!event.equals(text(row,"target_id"))||!Boolean.FALSE.equals(row.get("worker_health_verified")))throw denied();
+        StringBuilder out=new StringBuilder("Approved registered TEST bench | READ ONLY\nWorker health not verified; no control authority.\n");
+        appendMetrics(out,row.get("host_sample"),org,event,now);
+        return out.toString();
+    }
+    private static void appendMetrics(StringBuilder out,Object raw,String org,String event,long now){
+        Map<?,?> sample=object(raw);keys(sample,"contract_version","profile","org_id","event_id","sampled_at_epoch","status","metrics");
         long sampled=number(sample,"sampled_at_epoch",1,9007199254740991L);
         if(!"1.0.0".equals(text(sample,"contract_version"))||!"test".equals(text(sample,"profile"))||
             !org.equals(text(sample,"org_id"))||!event.equals(text(sample,"event_id"))||sampled<now-30||sampled>now+5)throw denied();
@@ -44,10 +60,5 @@ public final class HostSample {
                 .append(decimal(number(m,"load_1_milli",0,1000000000))).append(" / ").append(decimal(number(m,"load_5_milli",0,1000000000))).append(" / ").append(decimal(number(m,"load_15_milli",0,1000000000)))
                 .append("\nOS-visible totals may differ from dedicated allocation. No change to host or service.\n");
         }else throw denied();
-        Object events=row.get("events");if(!(events instanceof List)||((List<?>)events).size()>25)throw denied();out.append("\nRecent registered worker operations\n");
-        if(((List<?>)events).isEmpty())out.append("No events.\n");
-        for(Object raw:(List<?>)events){Map<?,?> e=object(raw);keys(e,"state","at_epoch");String state=text(e,"state");if(!state.matches("previewed|approved|executing|completed|failed|unknown"))throw denied();
-            long stamp=number(e,"at_epoch",1,now+5);out.append(state).append(" / ").append(Math.max(0,now-stamp)).append(" seconds ago\n");}
-        return out.toString();
     }
 }

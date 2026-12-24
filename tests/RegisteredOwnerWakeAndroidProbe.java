@@ -28,6 +28,7 @@ public final class RegisteredOwnerWakeAndroidProbe {
         owner.enroll();owner.open();
         if(!"verified".equals(owner.status().get("state")))throw new AssertionError("Status unavailable");
         try{owner.targets();throw new AssertionError("General management accepted");}catch(java.io.IOException denied){}
+        try{owner.registeredHostDiagnostics();throw new AssertionError("Wake-only host granted diagnostics");}catch(java.io.IOException denied){}
         try{owner.benchCheckReview(UUID.randomUUID().toString());throw new AssertionError("No-journal review accepted");}
         catch(IllegalArgumentException denied){}
         OwnerOperationJournal journal=new OwnerOperationJournal(root.resolve("native-registered-check.lfc"),new SecretKeySpec(new byte[32],"AES"),p.org,p.event,p.device,p.profileSha256);
