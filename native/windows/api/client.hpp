@@ -51,6 +51,7 @@ public:
     Json server_diagnostics(std::string target);
     std::string server_diagnostics_display(std::string target);
     std::string registered_host_diagnostics();
+    std::string registered_update_reports();
     Json server_config(std::string target,std::int64_t interval,std::int64_t timeout);
     Json application_status(std::string target);
     Json database_status(std::string target);

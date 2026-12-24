@@ -117,6 +117,10 @@ public final class OwnerClient {
         if(!target.equals(text(row,"target_id")))throw denied();return row;
     }
     public Map<String,Object> serverDiagnostics(String target)throws IOException{return call("server-diagnostics",fields("target_id",OwnerTransport.id(target)));}
+    public String registeredUpdateReports()throws IOException{
+        if(!registeredMode())throw new IOException("Registered TEST mode required.");
+        return ReportView.render(call("update-status",fields("report_view","recent-outcomes","target_id",event)),event,clock.getAsLong());
+    }
     public String registeredHostDiagnostics()throws IOException{
         if(!registeredMode())throw new IOException("Registered TEST mode required.");
         return HostSample.renderRegistered(serverDiagnostics(event),org,event,clock.getAsLong());

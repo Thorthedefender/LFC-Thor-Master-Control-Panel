@@ -25,7 +25,7 @@ def main(candidate):
     with TemporaryDirectory(prefix="lfc-bound-windows-check-") as td:
         root=Path(td);binary=root/"bound-owner-probe"
         native=ROOT/"native/windows"
-        sources=["api/client.cpp","api/level0.cpp","api/bench_check.cpp","api/operation_journal.cpp","api/presentation.cpp","api/resource_views.cpp","api/json.cpp","api/transport_common.cpp","api/update_status.cpp","api/host_sample.cpp","connector/owner_device_proof.cpp","connector/bound_transport.cpp"]
+        sources=["api/client.cpp","api/level0.cpp","api/bench_check.cpp","api/operation_journal.cpp","api/presentation.cpp","api/resource_views.cpp","api/json.cpp","api/transport_common.cpp","api/update_status.cpp","api/host_sample.cpp","api/report_view.cpp","connector/owner_device_proof.cpp","connector/bound_transport.cpp"]
         run(["g++","-std=c++20","-Wall","-Wextra","-Werror","-O2",*(str(native/s) for s in sources),str(ROOT/"tests/bound_owner_windows_probe.cpp"),"-lcurl","-lcrypto","-o",str(binary)],check=True,timeout=120)
         with verified_foundation(candidate):
             from lfc_foundation.config import Config
