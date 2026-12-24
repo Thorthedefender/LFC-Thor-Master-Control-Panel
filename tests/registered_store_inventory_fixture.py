@@ -30,7 +30,7 @@ def mock_plan(out,org,event,pin,profile,status,report,store,ca,host_sha):
     return {"config":str(target),"config_sha256":digest(raw),"activated":False}
 
 
-def run(candidate,artifact):
+def run(candidate,artifact,portable=None):
     sys.path.insert(0,str(artifact))
     import lfc_owner
     assert str(lfc_owner.__file__).startswith(str(artifact)+"/")
@@ -65,8 +65,8 @@ def run(candidate,artifact):
             ctx=ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER);ctx.minimum_version=ssl.TLSVersion.TLSv1_3
             ctx.load_cert_chain(cert,key);server.socket=ctx.wrap_socket(server.socket,server_side=True)
             th=Thread(target=server.serve_forever,daemon=True);th.start()
-            try:integration(candidate,root,profile,cfgs["status"][0],cfgs["report"][0],cfg,key,host_sha,artifact,test_plan=mock_plan)
+            try:integration(candidate,root,profile,cfgs["status"][0],cfgs["report"][0],cfg,key,host_sha,artifact,test_plan=mock_plan,portable=portable)
             finally:server.shutdown();th.join(3)
 
 
-if __name__=="__main__":run(*(Path(p).resolve() for p in sys.argv[1:3]))
+if __name__=="__main__":run(*(Path(p).resolve() for p in sys.argv[1:3]),portable=[Path(sys.argv[3]).resolve()] if len(sys.argv)>3 else None)

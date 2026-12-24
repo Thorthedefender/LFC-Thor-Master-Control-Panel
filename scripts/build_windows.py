@@ -54,10 +54,12 @@ def build(candidate,provider,out,mode,compiler=None,update_fixture=None,curl=Non
         raise ValueError("Wrong registered diagnostics contract")
     from report_source_pin import verify_report_sources
     verify_report_sources(ROOT,provider,pin)
+    from store_inventory_source_pin import verify_store_inventory_sources
+    verify_store_inventory_sources(ROOT,provider,pin)
     out=out.absolute();out.mkdir(parents=True,exist_ok=True)
-    artifact=out/("lfc-owner-windows-0.1.0-dev.23.exe" if mode=="windows" else "lfc-owner-windows-portable-0.1.0-dev.23")
+    artifact=out/("lfc-owner-windows-0.1.0-dev.24.exe" if mode=="windows" else "lfc-owner-windows-portable-0.1.0-dev.24")
     if artifact.exists():raise ValueError("Empty build destination required")
-    common=["api/client.cpp","api/level0.cpp","api/bench_check.cpp","api/operation_journal.cpp","api/presentation.cpp","api/resource_views.cpp","api/json.cpp","api/transport_common.cpp","api/update_status.cpp","api/host_sample.cpp","api/report_view.cpp","connector/owner_device_proof.cpp","connector/bound_transport.cpp"]
+    common=["api/client.cpp","api/level0.cpp","api/bench_check.cpp","api/operation_journal.cpp","api/presentation.cpp","api/resource_views.cpp","api/json.cpp","api/transport_common.cpp","api/update_status.cpp","api/host_sample.cpp","api/report_view.cpp","api/store_inventory_view.cpp","connector/owner_device_proof.cpp","connector/bound_transport.cpp"]
     native=ROOT/"native/windows"
     flags=["-std=c++20","-Wall","-Wextra","-Werror","-O2","-ffile-prefix-map="+str(ROOT)+"=."]
     if mode=="windows":

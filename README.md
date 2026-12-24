@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.38 adds optional independently reviewed registered TEST owning-store inventory (Foundation65; exact Staff38/Reg33 summary and previous scopes unchanged). Master Windows23 and Android21 remain exact Owner37 native pins with separate read-only registered resources and outcome history; store inventory native UI/pins follow separately. Historical packages and physical preparations remain immutable; no live privileged or production access.
+**Development status:** Owner service dev.38 and exact Master Windows24/Android22 development native clients now include independent registered TEST owning-store inventory, with prior resources/outcomes and Foundation65 pins retained. Actual unsigned EXE/APK and portable builds reproducible; actual signed local portable protocols and disposable SDK continuity verified. Historical packages and physical preparations remain immutable. No actual device installation, official signing or production access.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -279,3 +279,5 @@ Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual 
 **015.38 — actual selected TEST history witness:** [Native regression and exact rollback/activation evidence](docs/transactions/015.38-ACTUAL-SELECTED-UPDATE-HISTORY-WITNESS.md). Existing Owner37/Windows23/Android21 bytes remain exact; both native protocol probes show real signed local rollback and activation outcomes, default report scope remains denied. Evidence only; no physical update or production.
 
 **015.39 — registered TEST owning-store inventory (Owner38):** [Exact separate scope and signed selected host witness](docs/transactions/015.39-REGISTERED-TEST-STORE-INVENTORY.md). Fixed redacted three-owner store integrity/migration/size view, fresh registered P-256/MFA session, independent capability and TLS scope; no raw records, operations, live health or native UI change.
+
+**015.40 — Master native TEST owning-store inventory:** [Windows24/Android22 exact build and local signed proof](docs/transactions/015.40-REGISTERED-NATIVE-STORE-INVENTORY.md). Separate read-only database view, exact native transport scope, actual reproducible unsigned EXE/APK, portable TLS and SDK update eligibility. Physical and owner-held signing separate.

@@ -121,6 +121,10 @@ public final class OwnerClient {
         if(!registeredMode())throw new IOException("Registered TEST mode required.");
         return ReportView.render(call("update-status",fields("report_view","recent-outcomes","target_id",event)),event,clock.getAsLong());
     }
+    public String registeredStoreInventory()throws IOException{
+        if(!registeredMode())throw new IOException("Registered TEST mode required.");
+        return StoreInventoryView.render(call("db-status",fields("inventory_view","owning-stores","target_id",event)),event,clock.getAsLong());
+    }
     public String registeredHostDiagnostics()throws IOException{
         if(!registeredMode())throw new IOException("Registered TEST mode required.");
         return HostSample.renderRegistered(serverDiagnostics(event),org,event,clock.getAsLong());

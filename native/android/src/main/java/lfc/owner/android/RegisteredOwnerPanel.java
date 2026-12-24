@@ -29,7 +29,7 @@ final class RegisteredOwnerPanel {
     private final ExecutorService worker=Executors.newSingleThreadExecutor();
     private final Handler timer=new Handler(Looper.getMainLooper());
     private final EditText password,otp;
-    private final Button login,refresh,diagnostics,reports,signout,forget,review,queue;
+    private final Button login,refresh,diagnostics,reports,inventory,signout,forget,review,queue;
     private final TextView status;
     private volatile boolean active=true,connected;
     private boolean busy;
@@ -50,12 +50,12 @@ final class RegisteredOwnerPanel {
         text("Approved device "+s.profile.device+"\n"+s.profile.origin,14);
         password=input("Owner test password",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD,256);
         otp=input("Fresh 6-digit authenticator code",InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_VARIATION_PASSWORD,6);
-        login=button("Sign in");refresh=button("Refresh test bench status");diagnostics=button("Read optional host resources");reports=button("Read recent TEST outcomes");signout=button("Sign out");forget=button("Forget saved public profile");
+        login=button("Sign in");refresh=button("Refresh test bench status");diagnostics=button("Read optional host resources");reports=button("Read recent TEST outcomes");inventory=button("Read TEST database inventory");signout=button("Sign out");forget=button("Forget saved public profile");
         text("Optional early check (host must enable it). No CI dispatch or activation. Sign out and back in for fresh 60-second check authority.",14);
         review=button("Review earlier approved-CI check");
         queue=button("Queue / reconcile exact reviewed check");
         status=text("Saved public trust is verified. No credentials are stored.",16);status.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        login.setOnClickListener(v->login());refresh.setOnClickListener(v->refresh());diagnostics.setOnClickListener(v->diagnostics());reports.setOnClickListener(v->reports());signout.setOnClickListener(v->signOut("Owner session closed."));
+        login.setOnClickListener(v->login());refresh.setOnClickListener(v->refresh());diagnostics.setOnClickListener(v->diagnostics());reports.setOnClickListener(v->reports());inventory.setOnClickListener(v->inventory());signout.setOnClickListener(v->signOut("Owner session closed."));
         review.setOnClickListener(v->reviewCheck());queue.setOnClickListener(v->confirmQueue());
         forget.setOnClickListener(v->{if(busy||connected)return;try{RegisteredOwnerStore.forget(activity);close();returnToProfiles.run();}catch(Exception denied){status.setText("Public profile could not be cleared.");}});
         controls();timer.postDelayed(expiry,1000);
@@ -67,9 +67,9 @@ final class RegisteredOwnerPanel {
         e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(limit)});container.addView(e);return e;}
     private void controls(){
         password.setVisibility(connected?View.GONE:View.VISIBLE);otp.setVisibility(password.getVisibility());login.setVisibility(password.getVisibility());forget.setVisibility(password.getVisibility());
-        refresh.setVisibility(connected?View.VISIBLE:View.GONE);diagnostics.setVisibility(refresh.getVisibility());reports.setVisibility(refresh.getVisibility());signout.setVisibility(refresh.getVisibility());
+        refresh.setVisibility(connected?View.VISIBLE:View.GONE);diagnostics.setVisibility(refresh.getVisibility());reports.setVisibility(refresh.getVisibility());inventory.setVisibility(refresh.getVisibility());signout.setVisibility(refresh.getVisibility());
         review.setVisibility(refresh.getVisibility());queue.setVisibility(refresh.getVisibility());
-        for(View v:new View[]{password,otp,login,refresh,diagnostics,reports,signout,forget})v.setEnabled(active&&!busy);
+        for(View v:new View[]{password,otp,login,refresh,diagnostics,reports,inventory,signout,forget})v.setEnabled(active&&!busy);
         review.setEnabled(active&&!busy&&connected&&canReview&&recoveryReady&&freshCheck);
         queue.setEnabled(active&&!busy&&connected&&recoveryReady&&freshCheck&&shown!=null&&shown.lane.equals("bench-check")&&shown.canExecute());
     }
@@ -132,6 +132,18 @@ final class RegisteredOwnerPanel {
             try{if(client==null||!client.active()||SystemClock.elapsedRealtime()>=expires)throw new IllegalStateException();
                 result=client.registeredHostDiagnostics();}
             catch(Exception denied){result="Host resources unavailable or denied. The TEST host must separately enable diagnostics. No change requested.";}
+            boolean signed=client!=null&&client.active()&&SystemClock.elapsedRealtime()<expires;
+            if(!signed&&client!=null){client.close(false);client=null;}
+            publish(result,signed);
+        });
+    }
+    private void inventory(){
+        if(!active||busy||!connected)return;busy=true;controls();status.setText("Reading verified TEST database inventory…");
+        worker.execute(()->{
+            String result;
+            try{if(client==null||!client.active()||SystemClock.elapsedRealtime()>=expires)throw new IllegalStateException();
+                result=client.registeredStoreInventory();}
+            catch(Exception denied){result="Database inventory unavailable or denied. Explicit TEST inventory enablement required. No change requested.";}
             boolean signed=client!=null&&client.active()&&SystemClock.elapsedRealtime()<expires;
             if(!signed&&client!=null){client.close(false);client=null;}
             publish(result,signed);
