@@ -257,3 +257,5 @@ Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual 
 **015.27 — Android19 registered TEST early check:** [Evidence](docs/transactions/015.27-ANDROID_REGISTERED_TEST_CHECK.md). Restricted persistent profile, exact optional review/queue, fresh MFA, encrypted same-request recovery, status retained and no general management. Owner32 exact pin; default status-only host still denies check. Actual SDK and portable TLS passed, no physical device acceptance.
 
 **015.28 — Windows21 registered TEST early check:** [Evidence](docs/transactions/015.28-WINDOWS_REGISTERED_TEST_CHECK.md). Exact Owner32 and matching Android19 restricted check flow, explicit confirmation, fresh MFA and separate DPAPI recovery. Actual portable TLS and repeat x64 GUI builds pass. No general registered management, actual physical acceptance or release activation.
+
+**015.29 — exact Staff37/Reg31 owner summary:** [Evidence](docs/transactions/015.29-STAFF37_REG31_OWNER_SUMMARY.md). Owner33 keeps existing registered status and explicitly reviewed TEST wake contracts, with verified privacy-minimized aggregate and unchanged authorization. Native pin alignment follows.
