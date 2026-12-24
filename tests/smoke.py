@@ -11,7 +11,7 @@ def exercise(command,candidate,root,env):
     config=root/"config.json";cert=root/"cert.pem";key=root/"key.pem"
     base=[*command,"--foundation-candidate",str(candidate),"--config",str(config)]
     info=json.loads(subprocess.check_output(base+["doctor"],env=env,cwd=root,timeout=10))
-    assert info=={"service":SERVICE,"version":"0.1.0-dev.36","foundation_version":"0.1.0-dev.65","profile":"test",
+    assert info=={"service":SERVICE,"version":"0.1.0-dev.37","foundation_version":"0.1.0-dev.65","profile":"test",
                   "ready":True,"network_scope":"loopback-tls-only","owner_operations_enabled":False}
     denied=subprocess.run(base+["serve"],env=env,cwd=root,capture_output=True,timeout=10)
     assert denied.returncode==2 and b"OWNER_START_FAILED" in denied.stderr

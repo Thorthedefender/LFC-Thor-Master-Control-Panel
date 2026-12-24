@@ -143,6 +143,10 @@ class OwnerSessions:
         _,row,_=self._session(client,token,org,event,device,secret,"owner.update.read")
         return row
 
+    def require_report_read(self,client,token,org,event,device,secret):
+        p,row,_=self._session(client,token,org,event,device,secret,"owner.update.reports")
+        return p,row
+
     def require_summary_read(self,client,token,org,event,device,secret):
         _,row,_=self._session(client,token,org,event,device,secret,"owner.summary.read")
         return row

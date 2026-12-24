@@ -39,6 +39,9 @@ def main():
     parser.add_argument("--registered-wake-ledger",type=Path)
     parser.add_argument("--registered-diagnostics-config",type=Path)
     parser.add_argument("--registered-diagnostics-config-sha256")
+    parser.add_argument("--registered-reports-config",type=Path)
+    parser.add_argument("--registered-reports-config-sha256")
+    parser.add_argument("--registered-reports-relay-config",type=Path)
     parser.add_argument("command", choices=("doctor", "serve", "owner-fixture", "owner-device-fixture","owner-registered-provision","owner-registered-status","owner-registered-export"))
     args = parser.parse_args()
     device_options=(args.test_device_inventory,args.test_device_bind_ipv6,args.test_device_tls_cert,args.test_device_tls_key)
@@ -51,6 +54,9 @@ def main():
     wake_options=(args.registered_status_config_sha256,args.registered_wake_config,args.registered_wake_config_sha256,
                   args.registered_wake_ca_sha256,args.registered_wake_ledger)
     diagnostics_options=(args.registered_diagnostics_config,args.registered_diagnostics_config_sha256)
+    reports_options=(args.registered_reports_config,args.registered_reports_config_sha256,args.registered_reports_relay_config)
+    if any(reports_options) and (not registered_mode or not all(reports_options)):
+        parser.error("Registered reports require all independent local review options.")
     if any(diagnostics_options) and (not registered_mode or not all(diagnostics_options)):
         parser.error("Registered diagnostics require both independent local review options.")
     if any(wake_options) and (not registered_mode or not all(wake_options)):

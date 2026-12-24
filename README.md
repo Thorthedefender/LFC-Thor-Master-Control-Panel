@@ -271,3 +271,5 @@ Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual 
 **015.34 — exact Staff38/Reg33 owner summary:** [Evidence](docs/transactions/015.34-STAFF38_REG33_OWNER_SUMMARY.md). Owner36 aligns provider version enums only, exact actual aggregate and registered scope regression. No recovery data or privileged authority. Native alignment and selected migration follow.
 
 **015.35 — matched Owner36 native metadata:** [Evidence](docs/transactions/015.35-EXACT_OWNER36_NATIVE_PINS.md). Master Windows22/Android20 immutable native and portable bytes rebuilt with exact Owner36, actual aggregate and registered diagnostics/wake scope verified. Physical device and selected migration remain separate.
+
+**015.36 — independently reviewed registered TEST reports (Owner37):** [Separate scope and exact signed local relay evidence](docs/transactions/015.36-REGISTERED-TEST-REPORTS.md). Fixed typed read-only report view, independent report config, exact profile/host/CA binding and strict native-safe response; default deny and existing status unchanged. Native report controls/pins follow separately.

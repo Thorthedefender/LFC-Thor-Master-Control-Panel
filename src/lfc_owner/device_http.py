@@ -43,9 +43,10 @@ class BoundOwnerServer(HTTPServer):
         if login is not None and ((login.wake_actions is None)!=(provider.bench_check is None)
                 or login.wake_actions is not None and provider.bench_check.actions is not login.wake_actions
                 or provider.registered_diagnostics is not login.diagnostics
+                or provider.registered_reports is not login.reports
                 or provider.level0 is not None):
             raise ValueError("Exact registered wake capability required.")
-        if login is None and provider.registered_diagnostics is not None:
+        if login is None and (provider.registered_diagnostics is not None or provider.registered_reports is not None):
             raise ValueError("Registered diagnostics require registered login.")
         self.login=login
         self.provider,self.bind=provider,str(ip)
@@ -133,8 +134,9 @@ class Handler(BaseHTTPRequestHandler):
                     raise ValueError("Invalid envelope.")
                 if not self.server.allow_challenge():
                     return self._json(429,{"code":"RATE_LIMIT"})
-                if self.server.login is not None:require_bound_token(self.server.login,peer,token,data["path"])
-                challenge=self.server.provider.challenge(peer,token,data["path"],_base64(data["body_b64"],8192))
+                body=_base64(data["body_b64"],8192)
+                if self.server.login is not None:require_bound_token(self.server.login,peer,token,data["path"],body)
+                challenge=self.server.provider.challenge(peer,token,data["path"],body)
                 return self._json(200,{"challenge_id":challenge.challenge_id,
                                       "message_b64":b64encode(challenge.message).decode("ascii")})
             token,raw=self._request(8192)
@@ -142,7 +144,7 @@ class Handler(BaseHTTPRequestHandler):
             signatures=self.headers.get_all("X-LFC-Signature") or []
             if len(challenges)!=1 or len(signatures)!=1:
                 raise ValueError("Device proof required.")
-            bound=require_bound_token(self.server.login,peer,token,self.path) if self.server.login is not None else None
+            bound=require_bound_token(self.server.login,peer,token,self.path,raw) if self.server.login is not None else None
             status,result=self.server.provider.invoke(peer,token,self.path,raw,challenges[0],_base64(signatures[0],80))
             if bound is not None and bound[1]=="session-close" and status==200:self.server.login.revoke_token(bound[0],token)
             return self._json(status,result)

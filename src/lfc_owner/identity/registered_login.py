@@ -198,7 +198,7 @@ class RegisteredOwnerLogin:
         self.devices={d.device_id:d for d in devices}
         self.pending={};self.tokens={};self.lock=RLock();self.active=True
         self.wake_actions=None;self._wake_recheck=None
-        self.diagnostics=None
+        self.diagnostics=None;self.reports=None
         contract=json.loads(files("lfc_owner.identity").joinpath("owner-registered-login-v1.json").read_text())
         need(contract=={"version":"1.0.0","profile":"test","issuer":ISSUER,"realm":"owner","client_audiences":CLIENTS,
             "route":"/owner-login/v1/{client}/devices/{device_id}/{command}",
@@ -227,6 +227,18 @@ class RegisteredOwnerLogin:
     def require_diagnostics(self):
         need(self.active and self.diagnostics is not None)
         self.diagnostics.recheck()
+
+    def configure_reports(self,reports):
+        from .registered_reports import RegisteredReports
+        with self.lock:
+            need(self.active and self.reports is None and not self.pending and not self.tokens
+                 and type(reports) is RegisteredReports and reports.login is self)
+            reports.recheck()
+            self.reports=reports
+
+    def require_reports(self):
+        need(self.active and self.reports is not None)
+        self.reports.recheck()
 
     def configure_wake(self,actions,recheck):
         from ..level0.wake_actions import BenchCheckActions
@@ -332,6 +344,10 @@ class RegisteredOwnerLogin:
                 self.require_diagnostics()
                 from .registered_diagnostics import SCOPE as DIAGNOSTICS_SCOPE
                 scopes+=" "+DIAGNOSTICS_SCOPE
+            if self.reports is not None:
+                self.require_reports()
+                from .registered_reports import SCOPE as REPORT_SCOPE
+                scopes+=" "+REPORT_SCOPE
             need(self._mfa(password,otp))
             token=self.issuers[client].issue(self.subject,scopes)
             claim=self.issuers[client].inspect(token)

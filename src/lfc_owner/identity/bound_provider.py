@@ -34,7 +34,7 @@ class BoundOwnerProvider:
                     for client,rows in by.items()}
         self.proof=OwnerRequestProof(self.gates)
         self._peers={row.device_id:row.ipv6 for row in inventory}
-        self._peer_lock=RLock();self.level0=None;self.bench_check=None;self.registered_diagnostics=None
+        self._peer_lock=RLock();self.level0=None;self.bench_check=None;self.registered_diagnostics=None;self.registered_reports=None
 
     def configure_level0(self,*,devices=None,promotions=None):
         """Trusted local synthetic injection; never a network command."""
@@ -51,6 +51,15 @@ class BoundOwnerProvider:
                 raise ValueError("Exact registered diagnostics required.")
             diagnostics.recheck()
             self.registered_diagnostics=diagnostics
+
+    def configure_registered_reports(self,reports):
+        from .registered_reports import RegisteredReports
+        with self._peer_lock:
+            if (self.registered_reports is not None or type(reports) is not RegisteredReports
+                    or reports.login.sessions is not self.provider.sessions or reports.login.reports is not reports):
+                raise ValueError("Exact registered reports required.")
+            reports.recheck()
+            self.registered_reports=reports
 
     def configure_bench_check(self,actions):
         """Trusted test-host injection only, not a remote configuration command."""
@@ -86,6 +95,17 @@ class BoundOwnerProvider:
             if command in LEVEL0_COMMANDS:
                 if self.level0 is None:return 503,{"code":"UNAVAILABLE"}
                 return self.level0.invoke(exact,token)
+            if command=="update-status":
+                from .registered_reports import is_report_view,VIEW
+                if is_report_view(exact.request.body):
+                    if self.registered_reports is None:raise ValueError("Registered reports denied.")
+                    body=decode_canonical(exact.request.body)
+                    if set(body)!={"session","report_view","target_id"} or body["report_view"]!=VIEW:
+                        raise ValueError("Exact registered report fields required.")
+                    client,org,event,device,_=ROUTE.fullmatch(path).groups()
+                    principal,session=self.provider.sessions.require_report_read(client,token,org,event,device,body["session"])
+                    if principal.actor_id!=exact.principal.actor_id:raise ValueError("Registered reports actor denied.")
+                    return 200,self.registered_reports.report(session,body["target_id"])
             if command=="server-diagnostics" and self.registered_diagnostics is not None:
                 from .registered_diagnostics import SCOPE
                 client,org,event,device,_=ROUTE.fullmatch(path).groups()
