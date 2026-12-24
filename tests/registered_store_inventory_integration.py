@@ -17,7 +17,7 @@ sys.path.insert(0,str(ROOT/"src"))
 
 def digest(raw):return sha256(raw).hexdigest()
 
-def run(candidate,foundation,profile,status_config,report_config,store_config,store_key,host_sha,artifact=None,*,test_plan=None):
+def run(candidate,foundation,profile,status_config,report_config,store_config,store_key,host_sha,artifact=None,*,test_plan=None,portable=None):
     if artifact is not None:
         sys.path.insert(0,str(artifact))
         import lfc_owner
@@ -146,10 +146,78 @@ def run(candidate,foundation,profile,status_config,report_config,store_config,st
                 assert call(post,"android",b,"session-close",{"session":sb})[0]==200
                 assert call(post,"android",b,"db-status",view(sb))[0]==403
             login.close()
+        if portable:
+            jar=portable[0]
+            # Compile the actual native API/protocol probe from current exact
+            # client source and use the independently pinned portable JAR.
+            native=ROOT/"native/windows";binary=root/"windows-probe"
+            sources=["api/client.cpp","api/level0.cpp","api/bench_check.cpp","api/operation_journal.cpp","api/presentation.cpp",
+                     "api/resource_views.cpp","api/json.cpp","api/transport_common.cpp","api/update_status.cpp","api/host_sample.cpp",
+                     "api/report_view.cpp","api/store_inventory_view.cpp","connector/owner_device_proof.cpp","connector/bound_transport.cpp"]
+            subprocess.run(["g++","-std=c++20","-Wall","-Wextra","-Werror","-O0",*(str(native/x) for x in sources),
+                            str(ROOT/"tests/bound_owner_windows_probe.cpp"),"-lcurl","-lcrypto","-o",str(binary)],check=True,timeout=500)
+            classes=root/"java-probe";classes.mkdir()
+            subprocess.run(["java","-m","jdk.compiler/com.sun.tools.javac.Main","-Xlint:all","-Werror","-cp",str(jar),"-d",str(classes),
+                            str(ROOT/"tests/RegisteredOwnerInventoryAndroidProbe.java")],check=True,timeout=60)
+            from cryptography import x509
+            der=x509.load_pem_x509_certificate(cert.read_bytes()).public_bytes(serialization.Encoding.DER)
+            ca_sha=digest(der)
+            for client in ("windows","android"):
+                for enabled in (False,True):
+                    # Independent synthetic owner identity for each test, real
+                    # clock and OTP. No clock bypass or repeated real enrollment.
+                    native_root=root/(client+str(enabled));native_root.mkdir(mode=0o700)
+                    actor_id,subject_id=new_id(),new_id();native_keys={c:ec.generate_private_key(ec.SECP256R1()) for c in CLIENTS}
+                    native_rows=tuple(OwnerDevice(new_id(),actor_id,CLIENTS[c],peers[c],native_keys[c].public_key().public_bytes(
+                          serialization.Encoding.DER,serialization.PublicFormat.SubjectPublicKeyInfo)) for c in CLIENTS)
+                    identity_root=native_root/"identity";npin=initialize(identity_root,actor_id,subject_id,org,event,native_rows,password,seed,confirm_test_only=True)
+                    nl=RegisteredOwnerLogin.reopen(config,identity_root,npin)
+                    adapter=BoundOwnerProvider(config,OwnerIdentityProvider(nl.sessions,updates=load_fixture_config(status_config)),native_rows)
+                    if enabled:
+                        plan_dir=native_root/"plan";plan_dir.mkdir(mode=0o700);pcmd=cmd.copy()
+                        for flag,value in (("--registered-profile-root",str(identity_root)),("--registered-profile-sha256",npin),("--output-dir",str(plan_dir))):
+                            pcmd[pcmd.index(flag)+1]=value
+                        if test_plan is None:plan=json.loads(subprocess.run(pcmd,check=True,capture_output=True,timeout=30).stdout)
+                        else:plan=test_plan(plan_dir,org,event,npin,profile,status_config,report_config,store_config,ca,host_sha)
+                        nr=RegisteredStoreInventory(config,nl,Path(plan["config"]),plan["config_sha256"],status_config,report_config,store_config)
+                        nl.configure_store_inventory(nr);adapter.configure_registered_store_inventory(nr)
+                    row=next(r for r in native_rows if r.audience==CLIENTS[client])
+                    with patch.object(Handler,"do_POST",simulate),BoundOwnerServer(config,"::1",0,TlsServerPolicy(cert,key),adapter,login=nl) as srv:
+                        th=Thread(target=srv.serve_forever,daemon=True);th.start();selected[0]=peers[client]
+                        try:
+                            fixture=native_root/"probe";fixture.mkdir(mode=0o700)
+                            origin=f"https://[::1]:{srv.server_port}"
+                            # Avoid generating a code just before its real 30-second expiry.
+                            if int(time())%30>24:sleep(31-int(time())%30)
+                            epoch=int(time());otp=_otp(seed.reveal_bytes(),epoch//30)
+                            profile_record={"schema_version":1,"profile":"registered-owner-test-device","client":client,
+                                "origin":"https://[fd12::99]:39001","org":org,"event":event,"device":row.device_id,
+                                "approved_ipv6":row.ipv6,"ca_b64":b64encode(der).decode(),"ca_sha256":ca_sha,
+                                "spki_sha256":row.fingerprint,"registered_profile_sha256":npin}
+                            private_key=native_keys[client].private_bytes(serialization.Encoding.DER,serialization.PrivateFormat.PKCS8,serialization.NoEncryption())
+                            if client=="windows":
+                                files={"profile.json":encode_canonical(profile_record),"independent.txt":ca_sha.encode(),
+                                    "profile-pin.txt":npin.encode(),"origin.txt":origin.encode(),"otp.txt":otp.encode(),
+                                    "public.der":row.public_key_der,"test-private.der":private_key}
+                            else:
+                                files={"registered-profile.json":encode_canonical(profile_record),"native-config.json":encode_canonical(
+                                    {"actual_local_tls":origin,"ca_sha256":ca_sha,"registered_profile_sha256":npin,"epoch":epoch,"otp":otp}),
+                                    "native-public.der":row.public_key_der,"native-test-private.der":private_key}
+                            for name,raw in files.items():
+                                fd=os.open(fixture/name,os.O_WRONLY|os.O_CREAT|os.O_EXCL,0o600)
+                                with os.fdopen(fd,"wb") as f:f.write(raw)
+                            expected=[]
+                            if client=="windows":
+                                subprocess.run([str(binary),str(fixture),"registered-inventory" if enabled else "registered-no-inventory",*expected],check=True,timeout=60)
+                            else:
+                                subprocess.run(["java","-cp",os.pathsep.join((str(classes),str(jar))),
+                                                "lfc.owner.android.api.RegisteredOwnerInventoryAndroidProbe",str(fixture),"enabled" if enabled else "disabled",*expected],check=True,timeout=60)
+                        finally:srv.shutdown();th.join(3);nl.close()
+            print("PASS: both native portable protocol probes used actual TLS/MFA with separate default-denied and enabled inventory, no physical install.",flush=True)
         label="actual selected signed host" if test_plan is None else "synthetic isolated TLS fixture (no signed host or plan proof)"
         print(f"PASS: {label} store inventory and both registered P-256/MFA session scopes; wrong scope/session/peer/config/replay/operation denied.",flush=True)
 
 
 if __name__=="__main__":
     a=sys.argv[1:]
-    run(*(Path(x).resolve() for x in a[:7]),a[7],Path(a[8]).resolve() if len(a)>8 else None)
+    run(*(Path(x).resolve() for x in a[:7]),a[7],Path(a[8]).resolve() if len(a)>8 else None,portable=[Path(a[9]).resolve()] if len(a)>9 else None)

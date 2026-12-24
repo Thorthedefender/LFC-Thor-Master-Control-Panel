@@ -1,10 +1,10 @@
 {
   "client": "LFC-Thor-Master-Control-Panel-Android",
-  "client_version": "0.1.0-dev.21",
+  "client_version": "0.1.0-dev.22",
   "provider": "LFC-Thor-Master-Control-Panel",
-  "provider_version": "0.1.0-dev.37",
-  "provider_commit": "a407d620668bdca0aa98bf5584b417ef0ef479b0",
-  "provider_sha256": "7d902d25dd6dde6fccdb027677612614f81da7cfa9f9aa03e414c4cff45f7451",
+  "provider_version": "0.1.0-dev.38",
+  "provider_commit": "2cb9a5c2b4e7345f3d8e8511d187b686edc7ab9e",
+  "provider_sha256": "0e486434afd7ac719ccb95d6b1f5b396e5096caf504896b2a96525f417da9332",
   "contract_version": "1.7.0",
   "contract_sha256": "84c87aaa319a5f1f724392cc4d37c1f5ef210a8aba83dd3d0385c220cb483d35",
   "audience": "lfc-owner-android-api",
@@ -18,5 +18,6 @@
   "registered_login_contract_sha256": "321c5199ce646c3f8e1df3a03c17c498b6692d15545a55527c025b7e24dc5988",
   "registered_profile_contract_sha256": "10475da891ad8e15377e5cfe2f22ed67c88080812370b3d5ac11fc3f26c5d923",
   "registered_diagnostics_contract_sha256": "0afa7aa6628aa5902c4aeaa505c38669bc5d363688e0d5ee80b9fea2ad8ef61a",
-  "registered_reports_contract_sha256": "6e9f0e8ec055b4fa791ed2c9302bec73a1ec99479cfa8c2331c9a6ca7567ec7e"
+  "registered_reports_contract_sha256": "6e9f0e8ec055b4fa791ed2c9302bec73a1ec99479cfa8c2331c9a6ca7567ec7e",
+  "registered_store_inventory_contract_sha256": "39ded764f8a1062d620fdcb0ce0ec735edab1937b811bbcc9b35f8fe403441e7"
 }

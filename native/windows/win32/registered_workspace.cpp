@@ -19,7 +19,7 @@ constexpr wchar_t RegistryPath[]=L"Software\\LFC\\MasterOwner\\RegisteredStatusT
 constexpr wchar_t ProfileValue[]=L"ApprovedPublicRecord";
 constexpr UINT Finished=WM_APP+9;
 constexpr DWORD MaxRecord=65536;
-enum Id{Import=100,Prepare,Forget,Legacy,Password,Otp,Login,Refresh,Diagnostics,SignOut,ReviewCheck,QueueCheck,Reports,ProfileLabel,Output};
+enum Id{Import=100,Prepare,Forget,Legacy,Password,Otp,Login,Refresh,Diagnostics,SignOut,ReviewCheck,QueueCheck,Reports,StoreInventory,ProfileLabel,Output};
 
 [[noreturn]] void deny(){throw std::runtime_error("Registered owner trust or status denied");}
 std::wstring widen(std::string_view text){
@@ -116,8 +116,9 @@ struct Workspace{
         add(ReviewCheck,L"BUTTON",L"Review earlier TEST check",BS_PUSHBUTTON|WS_TABSTOP,12,225,245,32);
         add(QueueCheck,L"BUTTON",L"Queue / reconcile exact check",BS_PUSHBUTTON|WS_TABSTOP,265,225,250,32);
         add(Reports,L"BUTTON",L"Read recent TEST outcomes",BS_PUSHBUTTON|WS_TABSTOP,523,225,287,32);
+        add(StoreInventory,L"BUTTON",L"Read TEST database inventory",BS_PUSHBUTTON|WS_TABSTOP,12,263,287,32);
         auto output=add(Output,L"EDIT",L"Registered TEST status. Optional earlier check requires host enablement and fresh MFA. No CI dispatch, activation, management or install.",
-                        WS_BORDER|ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|WS_VSCROLL|WS_TABSTOP,12,270,800,290);
+                        WS_BORDER|ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|WS_VSCROLL|WS_TABSTOP,12,308,800,290);
         SendMessageW(output,EM_SETLIMITTEXT,200000,0);
         if(has_registered_public_profile())try{profile=std::make_unique<PublicRecord>(read_record());}
         catch(...){show(L"Saved public record or local key invalid. Import a verified record or forget it. No connection attempted.");}
@@ -127,7 +128,7 @@ struct Workspace{
         bool connected=owner!=nullptr;
         for(auto id:{Import,Prepare,Forget,Legacy})EnableWindow(get(id),!busy&&!connected);
         for(auto id:{Password,Otp,Login}){EnableWindow(get(id),!busy&&!connected&&profile!=nullptr);ShowWindow(get(id),connected?SW_HIDE:SW_SHOW);}
-        for(auto id:{Refresh,Diagnostics,SignOut,ReviewCheck,QueueCheck,Reports}){EnableWindow(get(id),!busy&&connected);ShowWindow(get(id),connected?SW_SHOW:SW_HIDE);}
+        for(auto id:{Refresh,Diagnostics,SignOut,ReviewCheck,QueueCheck,Reports,StoreInventory}){EnableWindow(get(id),!busy&&connected);ShowWindow(get(id),connected?SW_SHOW:SW_HIDE);}
         bool check=!busy&&connected&&owner->fresh_registered_check()&&owner->recovery_available()
             &&(!owner->has_pending()||owner->bench_check_pending());
         EnableWindow(get(ReviewCheck),check&&!owner->pending_blocks_new());
@@ -201,6 +202,12 @@ struct Workspace{
             catch(...){if(!owner->active()||std::chrono::steady_clock::now()>=expiry){clear_session();return std::wstring(L"Session expired. Sign in with fresh owner MFA.");}
                 return widen("Recent TEST outcomes unavailable or denied. Explicit reports enablement required. No change requested.\n"+owner->pending_summary());}
         });return;}
+        if(id==StoreInventory&&owner){start([this]{
+            try{if(!owner->active()||std::chrono::steady_clock::now()>=expiry)deny();
+                return widen(owner->registered_store_inventory()+"\n"+owner->pending_summary());}
+            catch(...){if(!owner->active()||std::chrono::steady_clock::now()>=expiry){clear_session();return std::wstring(L"Session expired. Sign in with fresh owner MFA.");}
+                return widen("Database inventory unavailable or denied. Explicit TEST inventory enablement required. No change requested.\n"+owner->pending_summary());}
+        });return;}
         if(id==ReviewCheck&&owner&&owner->fresh_registered_check()&&!owner->pending_blocks_new()){
             if(owner->has_pending()&&!owner->bench_check_pending())deny();
             GUID g{};wchar_t value[40]{};
@@ -258,7 +265,7 @@ int run_registered_workspace(HINSTANCE instance){
     wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);wc.lpszClassName=L"LFCRegisteredOwnerStatus";
     if(!RegisterClassW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 2;
     HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"LFC Master | Registered TEST bench",WS_OVERLAPPEDWINDOW,
-       CW_USEDEFAULT,CW_USEDEFAULT,850,640,nullptr,nullptr,instance,&workspace);
+       CW_USEDEFAULT,CW_USEDEFAULT,850,680,nullptr,nullptr,instance,&workspace);
     if(!hwnd)return 2;
     ShowWindow(hwnd,SW_SHOW);UpdateWindow(hwnd);
     MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){if(!IsDialogMessageW(hwnd,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}}

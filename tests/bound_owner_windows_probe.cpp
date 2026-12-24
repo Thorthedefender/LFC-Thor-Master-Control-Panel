@@ -61,7 +61,7 @@ int main(int argc,char**argv){
     if(argc==5&&std::string(argv[2])!="registered-reports"){return 2;}
     test_level0::run();
     std::string root=argv[1];
-    if(argc>=3&&(std::string(argv[2])=="registered"||std::string(argv[2])=="registered-wake"||std::string(argv[2])=="registered-diagnostics"||std::string(argv[2])=="registered-both"||std::string(argv[2])=="registered-reports"||std::string(argv[2])=="registered-no-reports")){
+    if(argc>=3&&(std::string(argv[2])=="registered"||std::string(argv[2])=="registered-wake"||std::string(argv[2])=="registered-diagnostics"||std::string(argv[2])=="registered-both"||std::string(argv[2])=="registered-reports"||std::string(argv[2])=="registered-no-reports"||std::string(argv[2])=="registered-inventory"||std::string(argv[2])=="registered-no-inventory")){
         auto raw=read(root+"/profile.json"),ca=read(root+"/independent.txt"),pin=read(root+"/profile-pin.txt");
         bool denied=false;try{(void)parse_registered_profile(raw,ca,std::string(64,'0'),hash);}catch(...){denied=true;}assert(denied);
         auto profile=parse_registered_profile(raw,ca,pin,hash);
@@ -78,7 +78,8 @@ int main(int argc,char**argv){
         auto proof=transport.registered_login(password,otp);assert(password.empty()&&otp.empty());
         OwnerClient client(transport,{profile.org,profile.event,profile.device},proof);
         client.enroll();client.open();assert(client.status().as<Object>().at("state").as<std::string>()=="verified");
-        assert(!client.update_status().empty());
+        bool inventory_mode=std::string(argv[2])=="registered-inventory"||std::string(argv[2])=="registered-no-inventory";
+        if(!inventory_mode)assert(!client.update_status().empty());
         if(std::string(argv[2])=="registered-diagnostics"||std::string(argv[2])=="registered-both"){
             auto sample=client.registered_host_diagnostics();
             assert(sample.find("Worker health not verified")!=std::string::npos&&sample.find("Load average")!=std::string::npos);
@@ -109,6 +110,14 @@ int main(int argc,char**argv){
             denied=false;try{(void)registered_reports_text(Json{envelope},profile.event,ts);}catch(...){denied=true;}assert(denied);
         }else{
             denied=false;try{(void)client.registered_update_reports();}catch(...){denied=true;}assert(denied);
+        }
+        if(inventory_mode){
+            if(std::string(argv[2])=="registered-inventory"){
+                auto display=client.registered_store_inventory();
+                assert(display.find("READ ONLY")!=std::string::npos&&display.find("Staff | Integrity verified")!=std::string::npos&&
+                       display.find("Migration 19")!=std::string::npos&&display.find("Registration | Integrity verified")!=std::string::npos&&display.find("Migration 14")!=std::string::npos&&display.find("Website | Integrity verified")!=std::string::npos);
+            }else{denied=false;try{(void)client.registered_store_inventory();}catch(...){denied=true;}assert(denied);}
+            denied=false;try{(void)client.database_status(profile.event);}catch(...){denied=true;}assert(denied);
         }
         denied=false;try{client.targets();}catch(...){denied=true;}assert(denied);
         const std::string request="44444444-4444-4444-8444-444444444444";

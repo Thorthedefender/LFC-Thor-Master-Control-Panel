@@ -3,6 +3,7 @@
 #include "update_status.hpp"
 #include "host_sample.hpp"
 #include "report_view.hpp"
+#include "store_inventory_view.hpp"
 #include <chrono>
 #include <regex>
 #include <stdexcept>
@@ -87,6 +88,7 @@ Json OwnerClient::targets(){return call("targets-list",{});}
 Json OwnerClient::target_status(std::string target){require_id(target);auto v=call("target-status",{{"target_id",Json{target}}});if(string_field(v,"target_id")!=target)deny();return v;}
 Json OwnerClient::server_diagnostics(std::string target){require_id(target);return call("server-diagnostics",{{"target_id",Json{target}}});}
 std::string OwnerClient::registered_update_reports(){if(!transport_.registered_mode())deny();return registered_reports_text(call("update-status",{{"report_view",Json{std::string("recent-outcomes")}},{"target_id",Json{scope_.event}}}),scope_.event,now());}
+std::string OwnerClient::registered_store_inventory(){if(!transport_.registered_mode())deny();return registered_store_inventory_text(call("db-status",{{"inventory_view",Json{std::string("owning-stores")}},{"target_id",Json{scope_.event}}}),scope_.event,now());}
 std::string OwnerClient::registered_host_diagnostics(){if(!transport_.registered_mode())deny();return registered_host_diagnostics_text(server_diagnostics(scope_.event),scope_.org,scope_.event,now());}
 std::string OwnerClient::server_diagnostics_display(std::string target){auto body=server_diagnostics(target);return server_diagnostics_text(body,scope_.org,scope_.event,target,now());}
 Json OwnerClient::server_config(std::string target,std::int64_t interval,std::int64_t timeout){

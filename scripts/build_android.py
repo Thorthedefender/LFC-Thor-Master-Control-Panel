@@ -78,8 +78,10 @@ def build(candidate,provider,out,mode,sdk=None,fixture=None,update_fixture=None)
         raise ValueError("Wrong registered diagnostics contract")
     from report_source_pin import verify_report_sources
     verify_report_sources(ROOT,provider,pin)
+    from store_inventory_source_pin import verify_store_inventory_sources
+    verify_store_inventory_sources(ROOT,provider,pin)
     out=out.absolute();out.mkdir(parents=True,exist_ok=True)
-    target=out/("lfc-owner-android-portable-0.1.0-dev.21.jar" if mode=="portable" else "lfc-owner-android-0.1.0-dev.21-unsigned.apk")
+    target=out/("lfc-owner-android-portable-0.1.0-dev.22.jar" if mode=="portable" else "lfc-owner-android-0.1.0-dev.22-unsigned.apk")
     if target.exists():raise ValueError("Use empty artifact destination")
     source=ROOT/"native/android/src";common=sorted((source/"main/java/lfc/owner/android/api").glob("*.java"))+sorted((source/"main/java/lfc/update").glob("*.java"))+[source/"main/java/lfc/bench/BenchProfile.java",proof_source]
     with tempfile.TemporaryDirectory(prefix="lfc-owner-android-") as temp:

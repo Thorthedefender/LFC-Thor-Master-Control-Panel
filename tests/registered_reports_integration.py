@@ -144,7 +144,7 @@ def run(candidate,artifact,foundation,profile,report_config,report_key,status_co
             native=ROOT/"native/windows";binary=root/"windows-probe"
             sources=["api/client.cpp","api/level0.cpp","api/bench_check.cpp","api/operation_journal.cpp","api/presentation.cpp",
                      "api/resource_views.cpp","api/json.cpp","api/transport_common.cpp","api/update_status.cpp","api/host_sample.cpp",
-                     "api/report_view.cpp","connector/owner_device_proof.cpp","connector/bound_transport.cpp"]
+                     "api/report_view.cpp","api/store_inventory_view.cpp","connector/owner_device_proof.cpp","connector/bound_transport.cpp"]
             subprocess.run(["g++","-std=c++20","-Wall","-Wextra","-Werror","-O0",*(str(native/x) for x in sources),
                             str(ROOT/"tests/bound_owner_windows_probe.cpp"),"-lcurl","-lcrypto","-o",str(binary)],check=True,timeout=500)
             classes=root/"java-probe";classes.mkdir()

@@ -180,8 +180,14 @@ std::string BoundDeviceTransport::post(std::string_view path,std::string_view bo
         if(registered_token_hash_.empty()||!proof_ok(proof)||hash_(proof)!=registered_token_hash_||
            std::time(nullptr)>=registered_expiry_||std::chrono::steady_clock::now()>=registered_deadline_||
            (cmd!="enroll"&&cmd!="session-open"&&cmd!="session-status"&&cmd!="session-close"&&cmd!="update-status"
-              &&cmd!="bench-check-review"&&cmd!="bench-check-queue"&&cmd!="server-diagnostics")
+              &&cmd!="bench-check-review"&&cmd!="bench-check-queue"&&cmd!="server-diagnostics"&&cmd!="db-status")
            ||(cmd=="bench-check-queue"&&!registered_fresh_check()))deny();
+        if(cmd=="db-status"){
+            const auto data=parse_json(body).as<Object>();
+            if(data.size()!=3||!data.contains("session")||!data.contains("inventory_view")||!data.contains("target_id")||
+                !proof_ok(data.at("session").as<std::string>())||data.at("inventory_view").as<std::string>()!="owning-stores"||
+                data.at("target_id").as<std::string>()!=p_.event)deny();
+        }
     }
     (void)lfc::owner_device::request_digest(path,body,audience,p_.device,hash_);
     auto envelope=encode_json(Json{Object{{"body_b64",Json{encode64(body)}},{"path",Json{std::string(path)}}}});
