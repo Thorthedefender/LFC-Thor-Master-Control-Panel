@@ -2,7 +2,7 @@
 
 Owner-only management of LFC server, application and database systems. Thor confirmed **Windows EXE and dedicated Android app only** on 2026-12-22, superseding the earlier browser proposal. One versioned LFC-owned control service, explicit target operations, shared authorization and audit. Separate from staff and attendee apps; no browser panel.
 
-**Development status:** Owner service dev.31 (exact Foundation65 / Staff36 / Reg30, separate registered status-only MFA and stable public device profiles plus existing isolated test fixture capabilities). Master Android dev.18 independently pins Owner31 and adds persistent public trust + fresh device-bound MFA + read-only host status. Native Windows dev.20 independently pins Owner31 and adds the matching persistent public trust, fresh MFA and distinct read-only native status workspace. Historical cohorts remain immutable. No live privileged access or production connections.
+**Development status:** Owner service dev.35 (exact Foundation65 / Staff37 / Reg32 minimized summary; registered TEST status, optional explicitly reviewed wake and diagnostic scopes unchanged). Master Android dev.20 and native Windows dev.22 independently pin Owner34 with read-only registered host resources; Owner35 native repin is a separate verification step. Historical cohorts remain immutable. No live privileged access or production connections.
 
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
@@ -265,3 +265,5 @@ Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual 
 **015.31 — optional registered TEST host diagnostics:** [Exact review and evidence](docs/transactions/015.31-REGISTERED_HOST_DIAGNOSTICS.md). Owner34 read-only approved host OS sample under registered P-256/MFA/peer-bound session; default scope remains denied and no worker health or management claim. Native UI follows separately.
 
 **015.32 — registered native TEST host resources:** [Evidence](docs/transactions/015.32-REGISTERED_NATIVE_HOST_DIAGNOSTICS.md). Master Android20/Windows22 optional read-only scoped OS sample; no worker health or management claim, existing early check still separate. Actual native builds and portable TLS pass.
+
+**015.33 — exact Staff37/Reg32 owner summary alignment:** [Evidence](docs/transactions/015.33-REG32_OWNER_SUMMARY.md). Owner35 independently pins reviewed Reg32 aggregate version; no owner recovery data or new scope. Actual packaged summary and registered diagnostics pass; selected migration and native alignment remain separate.
