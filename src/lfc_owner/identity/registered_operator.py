@@ -114,6 +114,14 @@ def serve(args,config):
     try:
         updates=load_fixture_config(args.test_update_status_config)
         need((updates.org,updates.event)==(login.org,login.event))
+        diagnostics=None
+        if args.registered_diagnostics_config is not None:
+            from .registered_diagnostics import RegisteredDiagnostics
+            diagnostics=RegisteredDiagnostics(config,login,args.registered_diagnostics_config,
+                args.registered_diagnostics_config_sha256,args.test_update_status_config)
+            if args.registered_status_config_sha256 is not None:
+                need(args.registered_status_config_sha256==diagnostics.data["status_config_sha256"])
+            login.configure_diagnostics(diagnostics)
         wake=nullcontext(None)
         if args.registered_wake_config is not None:
             from .registered_wake import open_wake
@@ -124,11 +132,12 @@ def serve(args,config):
             provider=OwnerIdentityProvider(login.sessions,updates=updates)
             bound=BoundOwnerProvider(config,provider,tuple(login.devices.values()))
             if actions is not None:bound.configure_bench_check(actions)
+            if diagnostics is not None:bound.configure_registered_diagnostics(diagnostics)
             with BoundOwnerServer(config,args.test_device_bind_ipv6,args.port,policy,bound,login=login) as server:
                 print(json.dumps({"service":"LFC-Thor-Master-Control-Panel","host":server.bind,"port":server.server_port,
-                    "profile":"test","mode":"registered-status-with-test-check" if actions is not None else "registered-status-only","registered_profile_sha256":login.profile_sha,
+                    "profile":"test","mode":"registered-status-with-test-check" if actions is not None else "registered-status-with-diagnostics" if diagnostics is not None else "registered-status-only","registered_profile_sha256":login.profile_sha,
                     "certificate_sha256":args.registered_tls_cert_sha256,"org_id":login.org,"event_id":login.event,
-                    "transport":"https","production_authorized":False},sort_keys=True),flush=True)
+                    "transport":"https","registered_host_diagnostics":diagnostics is not None,"production_authorized":False},sort_keys=True),flush=True)
                 def stop(_signum,_frame):raise KeyboardInterrupt
                 signal.signal(signal.SIGTERM,stop)
                 try:server.serve_forever(poll_interval=.1)

@@ -42,8 +42,11 @@ class BoundOwnerServer(HTTPServer):
             raise ValueError("Exact registered-login identity and inventory required.")
         if login is not None and ((login.wake_actions is None)!=(provider.bench_check is None)
                 or login.wake_actions is not None and provider.bench_check.actions is not login.wake_actions
+                or provider.registered_diagnostics is not login.diagnostics
                 or provider.level0 is not None):
             raise ValueError("Exact registered wake capability required.")
+        if login is None and provider.registered_diagnostics is not None:
+            raise ValueError("Registered diagnostics require registered login.")
         self.login=login
         self.provider,self.bind=provider,str(ip)
         self._context=tls.context()
