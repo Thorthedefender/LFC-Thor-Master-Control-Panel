@@ -1,10 +1,10 @@
 {
   "client": "LFC-Thor-Master-Control-Panel-Windows",
-  "client_version": "0.1.0-dev.21",
+  "client_version": "0.1.0-dev.22",
   "provider": "LFC-Thor-Master-Control-Panel",
-  "provider_version": "0.1.0-dev.33",
-  "provider_commit": "1805ec34a4118736319754fc30944af1969c3194",
-  "provider_sha256": "b6d93d893e49a8cff9202d175bd3cd5b03c97d8899a77592c9fd90ab521e285d",
+  "provider_version": "0.1.0-dev.34",
+  "provider_commit": "8652a1790d8f5506b864836fd12c5773909dce8b",
+  "provider_sha256": "34ee15a2a7357620c544c4403d8ba9f285455ce01723f704a4126a9511353050",
   "contract_version": "1.7.0",
   "contract_sha256": "84c87aaa319a5f1f724392cc4d37c1f5ef210a8aba83dd3d0385c220cb483d35",
   "audience": "lfc-owner-windows-api",
@@ -16,5 +16,6 @@
   "level0_extension_sha256": "6071f75ad3645c19341b71cd5604e41c2780edb9cf8f1299153e8d5c4eba7217",
   "bench_check_extension_sha256": "77fe5c64bcc1372ba93e49be0410fcbf4e6167559122c0dea462b14d6c16af30",
   "registered_login_contract_sha256": "321c5199ce646c3f8e1df3a03c17c498b6692d15545a55527c025b7e24dc5988",
-  "registered_profile_contract_sha256": "10475da891ad8e15377e5cfe2f22ed67c88080812370b3d5ac11fc3f26c5d923"
+  "registered_profile_contract_sha256": "10475da891ad8e15377e5cfe2f22ed67c88080812370b3d5ac11fc3f26c5d923",
+  "registered_diagnostics_contract_sha256": "0afa7aa6628aa5902c4aeaa505c38669bc5d363688e0d5ee80b9fea2ad8ef61a"
 }

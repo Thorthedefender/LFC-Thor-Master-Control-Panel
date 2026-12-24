@@ -19,7 +19,7 @@ constexpr wchar_t RegistryPath[]=L"Software\\LFC\\MasterOwner\\RegisteredStatusT
 constexpr wchar_t ProfileValue[]=L"ApprovedPublicRecord";
 constexpr UINT Finished=WM_APP+9;
 constexpr DWORD MaxRecord=65536;
-enum Id{Import=100,Prepare,Forget,Legacy,Password,Otp,Login,Refresh,SignOut,ReviewCheck,QueueCheck,ProfileLabel,Output};
+enum Id{Import=100,Prepare,Forget,Legacy,Password,Otp,Login,Refresh,Diagnostics,SignOut,ReviewCheck,QueueCheck,ProfileLabel,Output};
 
 [[noreturn]] void deny(){throw std::runtime_error("Registered owner trust or status denied");}
 std::wstring widen(std::string_view text){
@@ -112,6 +112,7 @@ struct Workspace{
         add(Login,L"BUTTON",L"Sign in with fresh MFA",BS_PUSHBUTTON|WS_TABSTOP,12,187,220,30);
         add(Refresh,L"BUTTON",L"Refresh test bench status",BS_PUSHBUTTON|WS_TABSTOP,240,187,220,30);
         add(SignOut,L"BUTTON",L"Sign out",BS_PUSHBUTTON|WS_TABSTOP,468,187,140,30);
+        add(Diagnostics,L"BUTTON",L"Read host resources",BS_PUSHBUTTON|WS_TABSTOP,616,187,194,30);
         add(ReviewCheck,L"BUTTON",L"Review earlier TEST check",BS_PUSHBUTTON|WS_TABSTOP,12,225,245,32);
         add(QueueCheck,L"BUTTON",L"Queue / reconcile exact check",BS_PUSHBUTTON|WS_TABSTOP,265,225,250,32);
         auto output=add(Output,L"EDIT",L"Registered TEST status. Optional earlier check requires host enablement and fresh MFA. No CI dispatch, activation, management or install.",
@@ -125,7 +126,7 @@ struct Workspace{
         bool connected=owner!=nullptr;
         for(auto id:{Import,Prepare,Forget,Legacy})EnableWindow(get(id),!busy&&!connected);
         for(auto id:{Password,Otp,Login}){EnableWindow(get(id),!busy&&!connected&&profile!=nullptr);ShowWindow(get(id),connected?SW_HIDE:SW_SHOW);}
-        for(auto id:{Refresh,SignOut,ReviewCheck,QueueCheck}){EnableWindow(get(id),!busy&&connected);ShowWindow(get(id),connected?SW_SHOW:SW_HIDE);}
+        for(auto id:{Refresh,Diagnostics,SignOut,ReviewCheck,QueueCheck}){EnableWindow(get(id),!busy&&connected);ShowWindow(get(id),connected?SW_SHOW:SW_HIDE);}
         bool check=!busy&&connected&&owner->fresh_registered_check()&&owner->recovery_available()
             &&(!owner->has_pending()||owner->bench_check_pending());
         EnableWindow(get(ReviewCheck),check&&!owner->pending_blocks_new());
@@ -186,6 +187,12 @@ struct Workspace{
         if(id==Refresh&&owner){start([this]{
             try{if(!owner->active()||std::chrono::steady_clock::now()>=expiry)deny();owner->status();return widen(owner->update_status()+"\n"+owner->pending_summary());}
             catch(...){clear_session();return std::wstring(L"Status unavailable or session expired. Sign in with fresh MFA.");}
+        });return;}
+        if(id==Diagnostics&&owner){start([this]{
+            try{if(!owner->active()||std::chrono::steady_clock::now()>=expiry)deny();
+                return widen(owner->registered_host_diagnostics()+"\n"+owner->pending_summary());}
+            catch(...){if(!owner->active()||std::chrono::steady_clock::now()>=expiry){clear_session();return std::wstring(L"Session expired. Sign in with fresh owner MFA.");}
+                return widen("Host resources unavailable or denied. Explicit TEST host enablement required. No change requested.\n"+owner->pending_summary());}
         });return;}
         if(id==ReviewCheck&&owner&&owner->fresh_registered_check()&&!owner->pending_blocks_new()){
             if(owner->has_pending()&&!owner->bench_check_pending())deny();

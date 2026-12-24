@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
 from unittest.mock import patch
-import http.client,json,ssl,sys,subprocess
+import http.client,json,ssl,sys,subprocess,os
 
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes,serialization
@@ -102,6 +102,7 @@ def run(candidate,artifact=None,approved_host=None):
                         conn.request("POST",path,encode_canonical(body),headers={"Content-Type":"application/json",**(headers or {})})
                         r=conn.getresponse();return r.status,json.loads(r.read())
                     finally:conn.close()
+                post.origin=f"https://[::1]:{server.server_port}"
                 try:yield post
                 finally:server.shutdown();thread.join(3)
         def call(post,c,token,command,body=None):
@@ -154,6 +155,29 @@ def run(candidate,artifact=None,approved_host=None):
                 assert call(post,"android",b,"session-close",{"session":sb})[0]==200
                 assert call(post,"android",b,"server-diagnostics",{"session":sb,"target_id":event})[0]==403
             login.close()
+        java_cp=os.environ.get("LFC_REGISTERED_DIAGNOSTICS_JAVA_CP")
+        if java_cp:
+            with patch.object(Handler,"do_POST",simulate):
+                for enabled in (False,True):
+                    now[0]+=30;login=reopen();diag=load(login) if enabled else None
+                    if enabled:login.configure_diagnostics(diag)
+                    with server_for(login,diag) as post:
+                        selected[0]=peers["android"];row=next(r for r in rows if r.device_id==devices["android"])
+                        der=x509.load_pem_x509_certificate(cert.read_bytes()).public_bytes(serialization.Encoding.DER)
+                        ca_sha=sha256(der).hexdigest()
+                        record={"schema_version":1,"profile":"registered-owner-test-device","client":"android",
+                            "origin":"https://[fd12::99]:39001","org":org,"event":event,"device":row.device_id,
+                            "approved_ipv6":row.ipv6,"ca_b64":b64encode(der).decode(),"ca_sha256":ca_sha,
+                            "spki_sha256":row.fingerprint,"registered_profile_sha256":pin}
+                        private(root/"registered-profile.json",encode_canonical(record))
+                        private(root/"native-config.json",encode_canonical({"actual_local_tls":post.origin,
+                            "ca_sha256":ca_sha,"registered_profile_sha256":pin,"epoch":now[0],"otp":_otp(seed.reveal_bytes(),now[0]//30)}))
+                        private(root/"native-public.der",row.public_key_der)
+                        private(root/"native-test-private.der",keys["android"].private_bytes(serialization.Encoding.DER,
+                            serialization.PrivateFormat.PKCS8,serialization.NoEncryption()))
+                        subprocess.run(["java","-cp",java_cp,"lfc.owner.android.api.RegisteredOwnerDiagnosticsAndroidProbe",
+                            str(root),"enabled" if enabled else "disabled"],check=True,timeout=60)
+                    login.close()
         assert marker.read_bytes()==marker_bytes
         if artifact is not None:
             for args in (["--registered-diagnostics-config",str(dc),"owner-registered-status"],

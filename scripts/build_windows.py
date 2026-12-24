@@ -48,8 +48,12 @@ def build(candidate,provider,out,mode,compiler=None,update_fixture=None,curl=Non
     for name,key in (("owner-registered-login-v1.json","registered_login_contract_sha256"),("owner-registered-profile-v1.json","registered_profile_contract_sha256")):
         with ZipFile(provider) as z:raw=z.read("lfc_owner/identity/"+name)
         if sha256(raw).hexdigest()!=pin[key] or raw!=(ROOT/"src/lfc_owner/identity"/name).read_bytes():raise ValueError("Wrong registered owner contract")
+    with ZipFile(provider) as archive:diagnostics=archive.read("lfc_owner/identity/owner-registered-diagnostics-v1.json")
+    if (sha256(diagnostics).hexdigest()!=pin["registered_diagnostics_contract_sha256"]
+            or diagnostics!=(ROOT/"src/lfc_owner/identity/owner-registered-diagnostics-v1.json").read_bytes()):
+        raise ValueError("Wrong registered diagnostics contract")
     out=out.absolute();out.mkdir(parents=True,exist_ok=True)
-    artifact=out/("lfc-owner-windows-0.1.0-dev.21.exe" if mode=="windows" else "lfc-owner-windows-portable-0.1.0-dev.21")
+    artifact=out/("lfc-owner-windows-0.1.0-dev.22.exe" if mode=="windows" else "lfc-owner-windows-portable-0.1.0-dev.22")
     if artifact.exists():raise ValueError("Empty build destination required")
     common=["api/client.cpp","api/level0.cpp","api/bench_check.cpp","api/operation_journal.cpp","api/presentation.cpp","api/resource_views.cpp","api/json.cpp","api/transport_common.cpp","api/update_status.cpp","api/host_sample.cpp","connector/owner_device_proof.cpp","connector/bound_transport.cpp"]
     native=ROOT/"native/windows"

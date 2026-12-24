@@ -180,7 +180,7 @@ std::string BoundDeviceTransport::post(std::string_view path,std::string_view bo
         if(registered_token_hash_.empty()||!proof_ok(proof)||hash_(proof)!=registered_token_hash_||
            std::time(nullptr)>=registered_expiry_||std::chrono::steady_clock::now()>=registered_deadline_||
            (cmd!="enroll"&&cmd!="session-open"&&cmd!="session-status"&&cmd!="session-close"&&cmd!="update-status"
-              &&cmd!="bench-check-review"&&cmd!="bench-check-queue")
+              &&cmd!="bench-check-review"&&cmd!="bench-check-queue"&&cmd!="server-diagnostics")
            ||(cmd=="bench-check-queue"&&!registered_fresh_check()))deny();
     }
     (void)lfc::owner_device::request_digest(path,body,audience,p_.device,hash_);

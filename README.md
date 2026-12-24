@@ -263,3 +263,5 @@ Exact owner16/Foundation52 service pin; new CNG key setup, public record/actual 
 **015.30 — matched Owner33 native metadata:** [Evidence](docs/transactions/015.30-EXACT_OWNER33_NATIVE_PINS.md). Master Windows21/Android19 unchanged exact native and portable bytes verified against Owner33; prior registered status and optional reviewed TEST wake authority remain separate.
 
 **015.31 — optional registered TEST host diagnostics:** [Exact review and evidence](docs/transactions/015.31-REGISTERED_HOST_DIAGNOSTICS.md). Owner34 read-only approved host OS sample under registered P-256/MFA/peer-bound session; default scope remains denied and no worker health or management claim. Native UI follows separately.
+
+**015.32 — registered native TEST host resources:** [Evidence](docs/transactions/015.32-REGISTERED_NATIVE_HOST_DIAGNOSTICS.md). Master Android20/Windows22 optional read-only scoped OS sample; no worker health or management claim, existing early check still separate. Actual native builds and portable TLS pass.
