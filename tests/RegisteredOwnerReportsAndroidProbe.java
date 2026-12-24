@@ -9,6 +9,7 @@ import java.util.function.LongSupplier;
 /** Actual portable registered proof/session and independent redacted report view. */
 public final class RegisteredOwnerReportsAndroidProbe {
     public static void main(String[] args)throws Exception{
+        if(args.length!=2&&(args.length!=4||!"enabled".equals(args[1])))throw new IllegalArgumentException("probe arguments");
         Path root=Path.of(args[0]);
         Map<?,?> cfg=(Map<?,?>)Json.parse(Files.readAllBytes(root.resolve("native-config.json")));
         RegisteredOwnerProfile p=RegisteredOwnerProfile.parse(Files.readString(root.resolve("registered-profile.json")),
@@ -27,7 +28,10 @@ public final class RegisteredOwnerReportsAndroidProbe {
         boolean enabled="enabled".equals(args[1]);
         if(enabled){
             String view=owner.registeredUpdateReports();
-            if(!view.contains("UPDATE_ROLLBACK_VERIFIED")||!view.contains("sequence 1")||!view.contains("READ ONLY"))throw new AssertionError("exact report text");
+            if(!view.contains("READ ONLY"))throw new AssertionError("read-only report text");
+            if(args.length==4){
+                if(!view.contains("UPDATE_ROLLBACK_VERIFIED | sequence "+args[2]+"\n")||!view.contains("UPDATE_ACTIVATED | sequence "+args[3]+"\n"))throw new AssertionError("exact history report text");
+            }else if(!view.contains("UPDATE_ROLLBACK_VERIFIED | sequence 1\n"))throw new AssertionError("exact report text");
             Map<String,Object> snapshot=new HashMap<>();snapshot.put("schema_version",1L);snapshot.put("profile","test");
             snapshot.put("status","busy");snapshot.put("observed_at",clock.getAsLong());snapshot.put("rows",Collections.emptyList());
             snapshot.put("live_health_verified",false);snapshot.put("operations_enabled",false);
