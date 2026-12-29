@@ -45,6 +45,12 @@ std::string summary(const Json& value){
     const auto& staff=object(providers.at("LFC-Staff-System"));const auto& reg=object(providers.at("LFC-Reg-System"));
     std::string out="Ecosystem summary / TEST ONLY\r\nStatus: "+overall;
     auto staff_status=text(staff,"status",24),reg_status=text(reg,"status",24);
+    const int source_count=(staff_status=="ready"?1:0)+(reg_status=="ready"?1:0);
+    out+="\r\nSources available: "+std::to_string(source_count)+" / 2";
+    if(source_count==2){
+        const auto aligned=root.at("reference_aligned").as<bool>();
+        out+=aligned?"\r\nEvent reference: aligned":"\r\nEvent reference: differs; review before using combined figures";
+    }else out+="\r\nEvent reference: unavailable for comparison";
     if(staff_status=="ready"){
         const auto& d=object(staff.at("data"));
         out+="\r\n\r\nSTAFF AND CONVENTION OPERATIONS\r\nEvent: "+text(d,"event_state",24)+" / revision "+count(d,"event_revision")+
@@ -60,12 +66,13 @@ std::string summary(const Json& value){
         auto pending=number(f,"pending_count"),pending_refunds=number(f,"pending_refund_count"),mismatches=number(f,"mismatch_count");
         auto reconciled=f.at("reconciled").as<bool>();
         if(checkin>badges||refunded>captured||captured-refunded!=net||reconciled!=(pending==0&&pending_refunds==0&&mismatches==0))deny();
-        out+="\r\n\r\nREGISTRATION AND SYNTHETIC FINANCE\r\nAttendees: "+count(d,"attendee_count")+
+        out+="\r\n\r\nREGISTRATION AND SYNTHETIC FINANCE\r\nRegistration reference: "+text(d,"reference_state",24)+" / revision "+count(d,"reference_revision")+
+            "\r\nAttendees: "+count(d,"attendee_count")+
             "\r\nOrders confirmed / pending: "+count(d,"confirmed_orders")+" / "+count(d,"pending_orders")+
-            "\r\nChecked in: "+std::to_string(checkin)+" / "+std::to_string(badges)+
+            "\r\nChecked in: "+std::to_string(checkin)+" / "+std::to_string(badges)+"\r\nBadges not checked in: "+std::to_string(badges-checkin)+
             "\r\nCaptured: "+money(captured)+"\r\nRefunded: "+money(refunded)+"\r\nNet: "+money(net)+
             "\r\nPending payments / refunds: "+std::to_string(pending)+" / "+std::to_string(pending_refunds)+
-            "\r\nReconciled: "+(reconciled?"yes":"not yet")+"\r\nReg as of "+text(d,"as_of",40);
+            "\r\nLedger mismatches: "+std::to_string(mismatches)+"\r\nReconciled: "+(reconciled?"yes":"not yet")+"\r\nReg as of "+text(d,"as_of",40);
     }else if(reg_status=="unavailable"&&reg.size()==1)out+="\r\n\r\nRegistration/finance unavailable; no cached figures.";else deny();
     if(overall!="ready")out+="\r\n\r\nPartial or unavailable data; do not infer zeros or live service health.";
     return out;
