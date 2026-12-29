@@ -27,15 +27,19 @@ std::string registered_store_inventory_text(const Json& value,std::string_view e
     if(number(data,"schema_version")!=1||text(data,"profile")!="test"||stamp<now-30||stamp>now+5||
        !data.at("read_only").as<bool>()||data.at("live_health_checked").as<bool>()||data.at("operations_enabled").as<bool>()||
        (state!="available"&&state!="busy"&&state!="unavailable"))deny();
-    std::string out="TEST database inventory | READ ONLY\nVerified snapshot metadata, not live database health. No changes made.\n\n";
+    std::string out="TEST database inventory | READ ONLY\nStatus: "+state+"\n";
+    if(stamp<=now)out+="Observation age: "+std::to_string(now-stamp)+" s\n";
+    else out+="Observation clock offset: +"+std::to_string(stamp-now)+" s (within timestamp tolerance)\n";
     if(state!="available"){
         if(!rows.empty()||!null(data,"current_sequence")||!null(data,"generation")||!null(data,"retained_anchor")||!null(data,"pending_recovery"))deny();
-        return out+(state=="busy"?"Test bench is busy. Refresh later.\n":"Verified inventory unavailable. No cached values.\n");
+        out+="No verified inventory snapshot in this observation. Live database health not checked. No changes made.\n";
+        return out+(state=="busy"?"Test bench is busy. Refresh later. No cached values.\n":"Verified inventory unavailable. No cached values.\n");
     }
     auto seq=number(data,"current_sequence");auto generation=text(data,"generation");
     if(seq<1||seq>2147483647||(generation!="original"&&generation!="migrated"&&generation!="recovery"))deny();
     auto retained=data.at("retained_anchor").as<bool>();auto pending=data.at("pending_recovery").as<bool>();
     keys(rows,{"staff","reg","website"});
+    out+="Verified snapshot metadata, not live database health. No changes made.\n\n";
     out+="Release sequence: "+std::to_string(seq)+" | Generation: "+generation+"\n";
     out+=std::string("Retained generation anchor: ")+(retained?"yes":"no")+" | Pending recovery: "+(pending?"yes":"no")+"\n";
     for(const auto& store:stores){

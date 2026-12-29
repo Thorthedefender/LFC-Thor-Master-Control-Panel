@@ -27,14 +27,18 @@ public final class StoreInventoryView {
         if(number(data,"schema_version")!=1||!"test".equals(text(data,"profile"))||stamp<now-30||stamp>now+5||
                 !bool(data,"read_only")||bool(data,"live_health_checked")||bool(data,"operations_enabled")||
                 !Arrays.asList("available","busy","unavailable").contains(state))throw deny();
-        StringBuilder out=new StringBuilder("TEST database inventory | READ ONLY\nVerified snapshot metadata, not live database health. No changes made.\n\n");
+        StringBuilder out=new StringBuilder("TEST database inventory | READ ONLY\nStatus: ").append(state).append('\n');
+        if(stamp<=now)out.append("Observation age: ").append(now-stamp).append(" s\n");
+        else out.append("Observation clock offset: +").append(stamp-now).append(" s (within timestamp tolerance)\n");
         if(!"available".equals(state)){
             map(data.get("stores"));
             for(String k:new String[]{"current_sequence","generation","retained_anchor","pending_recovery"})if(data.get(k)!=null)throw deny();
-            return out.append("busy".equals(state)?"Test bench is busy. Refresh later.":"Verified inventory unavailable. No cached values.").toString();
+            out.append("No verified inventory snapshot in this observation. Live database health not checked. No changes made.\n");
+            return out.append("busy".equals(state)?"Test bench is busy. Refresh later. No cached values.\n":"Verified inventory unavailable. No cached values.\n").toString();
         }
         long seq=number(data,"current_sequence");String generation=text(data,"generation");
         if(seq<1||seq>2147483647L||!Arrays.asList("original","migrated","recovery").contains(generation))throw deny();
+        out.append("Verified snapshot metadata, not live database health. No changes made.\n\n");
         out.append("Release sequence: ").append(seq).append(" | Generation: ").append(generation).append("\nRetained generation anchor: ")
                 .append(bool(data,"retained_anchor")?"yes":"no").append(" | Pending recovery: ").append(bool(data,"pending_recovery")?"yes":"no").append("\n");
         Map<?,?> rows=map(data.get("stores"),"staff","reg","website");

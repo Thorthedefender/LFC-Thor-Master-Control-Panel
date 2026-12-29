@@ -13,12 +13,18 @@ public final class StoreInventoryViewTest {
         Map<String,Object> data=new TreeMap<>();data.put("schema_version",1L);data.put("profile","test");data.put("status","available");data.put("observed_at",1000L);data.put("current_sequence",7L);data.put("generation","recovery");data.put("retained_anchor",true);data.put("pending_recovery",false);data.put("stores",stores);data.put("read_only",true);data.put("live_health_checked",false);data.put("operations_enabled",false);
         Map<String,Object> outer=Map.of("target_id",id,"inventory",data);
         String rendered=StoreInventoryView.render(outer,id,1000);check(rendered.contains("Staff | Integrity verified")&&rendered.contains("Migration 19")&&rendered.contains("Registration")&&rendered.contains("Website"));
+        check(rendered.contains("Status: available")&&rendered.contains("Observation age: 0 s"));
+        check(StoreInventoryView.render(outer,id,997).contains("Observation clock offset: +3 s"));
+        check(StoreInventoryView.render(outer,id,1028).contains("Observation age: 28 s"));
         reject(outer,"ae4b84ec-1483-40e3-bca8-779501a90344",1000);reject(outer,id,1031);reject(outer,id,994);
         for(String key:List.of("operations_enabled","live_health_checked")){Map<String,Object> copy=new TreeMap<>(data);copy.put(key,true);reject(Map.of("target_id",id,"inventory",copy),id,1000);}
         for(String value:List.of("busy","unavailable")){
             Map<String,Object> copy=new TreeMap<>(data);copy.put("status",value);reject(Map.of("target_id",id,"inventory",copy),id,1000);
             copy.put("stores",Map.of());for(String key:List.of("current_sequence","generation","retained_anchor","pending_recovery"))copy.put(key,null);
-            check(!StoreInventoryView.render(Map.of("target_id",id,"inventory",copy),id,1000).contains("Migration"));
+            String held=StoreInventoryView.render(Map.of("target_id",id,"inventory",copy),id,1000);
+            check(!held.contains("Migration")&&!held.contains("Verified snapshot metadata"));
+            check(held.contains("No verified inventory snapshot in this observation.")&&held.contains("No cached values."));
+            check(held.contains("Status: "+value)&&held.contains("Live database health not checked."));
         }
         for(String bad:List.of("path","sha256","credentials")){
             Map<String,Object> staff=row("LFC-Staff-System",4096,19);staff.put(bad,"hidden");Map<String,Object> all=new TreeMap<>(stores);all.put("staff",staff);
