@@ -4,6 +4,8 @@ Owner-only management of LFC server, application and database systems. Thor conf
 
 **Development status:** Owner service dev.38 and exact Master Windows24/Android22 development native clients now include independent registered TEST owning-store inventory, with prior resources/outcomes and Foundation65 pins retained. Actual unsigned EXE/APK and portable builds reproducible; actual signed local portable protocols and disposable SDK continuity verified. Historical packages and physical preparations remain immutable. No actual device installation, official signing or production access.
 
+**Round 4 working candidate:** Windows25 build identity is reserved in [016.06](docs/transactions/016.06-ROUND4-WINDOWS-CANDIDATE-IDENTITY.md); a new exact unsigned compile is still pending. The prior Windows24 builds remain separately recorded in [016.05](docs/transactions/016.05-ROUND4-WINDOWS-NATIVE-COMPILE-WITNESS.md). Android22 and Owner38 dependencies are unchanged.
+
 - Server: managed host/service inventory, health, diagnostics and approved lifecycle operations.
 - Application: version/configuration validation, synthetic update/restart/rollback and health.
 - Database: integrity, schema/migration preview, encrypted backup and isolated restore/recovery; no arbitrary SQL or direct cross-service database access.

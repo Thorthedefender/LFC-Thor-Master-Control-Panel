@@ -11,6 +11,18 @@ from update_fixture import cpp_source
 from update_source_pin import verify_update_sources
 from windows_bench_source_pin import verify_bench_sources
 
+WINDOWS_CLIENT_VERSION="0.1.0-dev.25"
+
+
+def artifact_name(pin,mode):
+    """Keep the current local build identity separate from prior artifacts."""
+    if pin.get("client_version")!=WINDOWS_CLIENT_VERSION or mode not in ("windows","portable"):
+        raise ValueError("Exact Windows client artifact identity required")
+    if mode=="windows":
+        return f"lfc-owner-windows-{WINDOWS_CLIENT_VERSION}.exe"
+    return f"lfc-owner-windows-portable-{WINDOWS_CLIENT_VERSION}"
+
+
 def build(candidate,provider,out,mode,compiler=None,update_fixture=None,curl=None):
     upstream=parse_pin((ROOT/"src/lfc_owner/foundation-pin.json").read_bytes(),"LFC-Thor-Master-Control-Panel")
     verify_pin(candidate.absolute(),upstream)
@@ -56,8 +68,9 @@ def build(candidate,provider,out,mode,compiler=None,update_fixture=None,curl=Non
     verify_report_sources(ROOT,provider,pin)
     from store_inventory_source_pin import verify_store_inventory_sources
     verify_store_inventory_sources(ROOT,provider,pin)
+    name=artifact_name(pin,mode)
     out=out.absolute();out.mkdir(parents=True,exist_ok=True)
-    artifact=out/("lfc-owner-windows-0.1.0-dev.24.exe" if mode=="windows" else "lfc-owner-windows-portable-0.1.0-dev.24")
+    artifact=out/name
     if artifact.exists():raise ValueError("Empty build destination required")
     common=["api/client.cpp","api/level0.cpp","api/bench_check.cpp","api/operation_journal.cpp","api/presentation.cpp","api/resource_views.cpp","api/json.cpp","api/transport_common.cpp","api/update_status.cpp","api/host_sample.cpp","api/report_view.cpp","api/store_inventory_view.cpp","connector/owner_device_proof.cpp","connector/bound_transport.cpp"]
     native=ROOT/"native/windows"
