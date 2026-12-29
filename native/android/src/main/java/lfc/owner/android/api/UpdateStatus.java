@@ -35,19 +35,25 @@ public final class UpdateStatus {
         keys(row,"schema_version","profile","status","channel","host_platform","current","pending","highwater","blocked","journal_result","live_health_verified");
         if(number(row,"schema_version")!=1||!"test".equals(text(row,"profile"))||bool(row,"live_health_verified"))throw deny();
         String status=text(row,"status");StringBuilder out=new StringBuilder("Host updater | test only | read-only\n");
+        if(sample<=now)out.append("Observation age: ").append(now-sample).append(" s\n");
+        else out.append("Observation clock offset: +").append(sample-now).append(" s (within timestamp tolerance)\n");
         if(!"available".equals(status)){
             if(!status.matches("busy|unavailable"))throw deny();
             for(String key:new String[]{"channel","host_platform","current","pending","highwater","blocked","journal_result"})if(row.get(key)!=null)throw deny();
-            return out.append("Status: ").append(status).append("\nNo cached release shown.").toString();
+            out.append("Status: ").append(status).append('\n');
+            out.append("busy".equals(status)?"Host observation temporarily busy.\n":"Host observation unavailable.\n");
+            return out.append("No cached release shown.\nLive health: not independently verified. No installation action.").toString();
         }
         String journal=text(row,"journal_result"),channel=text(row,"channel"),host=text(row,"host_platform");long high=number(row,"highwater");boolean blocked=bool(row,"blocked");
         if(!channel.matches("development-test|bench-fixture-test")||!host.matches("linux-x86_64-cpython312|linux-armv7-cpython312|linux-aarch64-cpython312|linux-armv7-cpython313")||
             !journal.matches("not-started|activating|activated|rollback-verified|manual-recovery-required")||high<0||high>2147483647L)throw deny();
-        out.append("Channel: ").append(channel).append("\nHost: ").append(host).append("\nJournal: ").append(journal).append("\nHighwater: ").append(high).append('\n');
+        out.append("Status: available\nChannel: ").append(channel).append("\nHost: ").append(host).append("\nJournal: ").append(journal).append("\nHighwater: ").append(high).append('\n');
         long current=release(row,"current",out),pending=release(row,"pending",out);
         if(current>high||(pending!=0&&(pending!=high||pending<=current))||(pending!=0)!=journal.equals("activating")||
             blocked!=journal.equals("manual-recovery-required")||(journal.equals("not-started")&&(high!=0||current!=0))||(journal.equals("activated")&&(current==0||current!=high)))throw deny();
         out.append(blocked?"Manual recovery required.\n":"Manual recovery gate: clear.\n");
-        return out.append("Committed is not live service health. No installation action.").toString();
+        if(current!=0&&high>current&&pending==0)
+            out.append("Highwater ahead of committed sequence; no newer committed release shown.\n");
+        return out.append("Live health: not independently verified.\nCommitted is not live service health. No installation action.").toString();
     }
 }

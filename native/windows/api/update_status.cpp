@@ -42,20 +42,26 @@ std::string update_status_text(const Json& value,std::string_view org,std::strin
     if(number(row,"schema_version")!=1||text(row,"profile")!="test"||row.at("live_health_verified").as<bool>())deny();
     auto status=text(row,"status");
     std::string result="Host updater | test only | read-only\n";
+    if(sample<=now)result+="Observation age: "+std::to_string(now-sample)+" s\n";
+    else result+="Observation clock offset: +"+std::to_string(sample-now)+" s (within timestamp tolerance)\n";
     if(status!="available"){
         if(!one_of(status,{"busy","unavailable"}))deny();
         for(auto key:{"channel","host_platform","current","pending","highwater","blocked","journal_result"})if(!null(row,key))deny();
-        return result+"Status: "+status+"\nNo cached release shown.";
+        result+="Status: "+status+"\n";
+        result+=status=="busy"?"Host observation temporarily busy.\n":"Host observation unavailable.\n";
+        return result+"No cached release shown.\nLive health: not independently verified. No installation action.";
     }
     auto journal=text(row,"journal_result"),channel=text(row,"channel"),host=text(row,"host_platform");
     auto high=number(row,"highwater");bool blocked=row.at("blocked").as<bool>();
     if(!one_of(channel,{"development-test","bench-fixture-test"})||!one_of(host,{"linux-x86_64-cpython312","linux-armv7-cpython312","linux-aarch64-cpython312","linux-armv7-cpython313"})||
        !one_of(journal,{"not-started","activating","activated","rollback-verified","manual-recovery-required"})||high<0||high>2147483647)deny();
-    result+="Channel: "+channel+"\nHost: "+host+"\nJournal: "+journal+"\nHighwater: "+std::to_string(high)+"\n";
+    result+="Status: available\nChannel: "+channel+"\nHost: "+host+"\nJournal: "+journal+"\nHighwater: "+std::to_string(high)+"\n";
     auto current=release(row,"current",result),pending=release(row,"pending",result);
     if(current>high||(pending&&(pending!=high||pending<=current))||(pending!=0)!=(journal=="activating")||
        blocked!=(journal=="manual-recovery-required")||(journal=="not-started"&&(high||current))||(journal=="activated"&&(!current||current!=high)))deny();
     result+=blocked?"Manual recovery required.\n":"Manual recovery gate: clear.\n";
-    return result+"Committed is not live service health. No installation action.";
+    if(current&&high>current&&!pending)
+        result+="Highwater ahead of committed sequence; no newer committed release shown.\n";
+    return result+"Live health: not independently verified.\nCommitted is not live service health. No installation action.";
 }
 }
