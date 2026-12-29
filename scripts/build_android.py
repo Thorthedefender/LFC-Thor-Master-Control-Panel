@@ -4,12 +4,28 @@ from hashlib import sha256
 from pathlib import Path
 from zipfile import ZipFile,ZipInfo,ZIP_STORED
 import base64,json,os,re,shutil,subprocess,sys,tempfile
+from xml.etree import ElementTree
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"src"))
 from lfc_owner.consume_pin import parse_pin,verify_pin
 from update_fixture_android import java_source
 from update_source_pin import verify_update_sources
 from bench_source_pin import verify_bench_source
+
+ANDROID_CLIENT_VERSION="0.1.0-dev.23"
+ANDROID_VERSION_CODE="23"
+
+def artifact_name(pin,mode,manifest):
+    """Require agreement between local artifact label and Android package metadata."""
+    if pin.get("client_version")!=ANDROID_CLIENT_VERSION or mode not in ("apk","portable"):
+        raise ValueError("Exact Android client artifact identity required")
+    try:root=ElementTree.fromstring(manifest)
+    except (ElementTree.ParseError,TypeError):raise ValueError("Invalid Android manifest") from None
+    ns="{http://schemas.android.com/apk/res/android}"
+    if root.tag!="manifest" or (root.get("package"),root.get(ns+"versionCode"),root.get(ns+"versionName"))!=("lfc.owner.android",ANDROID_VERSION_CODE,ANDROID_CLIENT_VERSION):
+        raise ValueError("Android manifest identity mismatch")
+    if mode=="portable":return f"lfc-owner-android-portable-{ANDROID_CLIENT_VERSION}.jar"
+    return f"lfc-owner-android-{ANDROID_CLIENT_VERSION}-unsigned.apk"
 
 def jar(classes,target):
     with ZipFile(target,"x") as z:
@@ -80,8 +96,9 @@ def build(candidate,provider,out,mode,sdk=None,fixture=None,update_fixture=None)
     verify_report_sources(ROOT,provider,pin)
     from store_inventory_source_pin import verify_store_inventory_sources
     verify_store_inventory_sources(ROOT,provider,pin)
+    name=artifact_name(pin,mode,(ROOT/"native/android/src/main/AndroidManifest.xml").read_bytes())
     out=out.absolute();out.mkdir(parents=True,exist_ok=True)
-    target=out/("lfc-owner-android-portable-0.1.0-dev.22.jar" if mode=="portable" else "lfc-owner-android-0.1.0-dev.22-unsigned.apk")
+    target=out/name
     if target.exists():raise ValueError("Use empty artifact destination")
     source=ROOT/"native/android/src";common=sorted((source/"main/java/lfc/owner/android/api").glob("*.java"))+sorted((source/"main/java/lfc/update").glob("*.java"))+[source/"main/java/lfc/bench/BenchProfile.java",proof_source]
     with tempfile.TemporaryDirectory(prefix="lfc-owner-android-") as temp:
