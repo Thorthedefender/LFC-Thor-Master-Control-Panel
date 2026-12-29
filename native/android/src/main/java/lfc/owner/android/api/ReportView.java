@@ -75,10 +75,13 @@ public final class ReportView {
         if(!(m.get("rows") instanceof List))throw deny();
         List<?> rows=(List<?>)m.get("rows");
         if(rows.size()>20||!Arrays.asList("available","busy","unavailable").contains(state)||(!"available".equals(state)&&!rows.isEmpty()))throw deny();
-        StringBuilder out=new StringBuilder("Recent TEST update outcomes | READ ONLY\nLocal redacted reports; not live health or CI proof.\n");
-        if("busy".equals(state))return out.append("Report writer or updater is busy. Refresh later.").toString();
+        StringBuilder out=new StringBuilder("Recent TEST update outcomes | READ ONLY\nLocal redacted reports; not live health or CI proof.\nStatus: ").append(state).append('\n');
+        if(stamp<=now)out.append("Observation age: ").append(now-stamp).append(" s\n");
+        else out.append("Observation clock offset: +").append(stamp-now).append(" s (within timestamp tolerance)\n");
+        if("busy".equals(state))return out.append("Report writer or updater is busy. Refresh later. No cached history.").toString();
         if("unavailable".equals(state))return out.append("Verified report snapshot unavailable. No cached history.").toString();
-        if(rows.isEmpty())return out.append("No release reports recorded.").toString();
+        out.append("Returned reports: ").append(rows.size()).append(" of at most 20; not complete history.\n");
+        if(rows.isEmpty())return out.append("No release reports in this returned window.").toString();
         String prior="";List<String> lines=new ArrayList<>();
         for(Object raw:rows){
             Map<?,?> row=map(raw,"occurred_at_utc","component","result","code","recovery","release_sequence");
@@ -87,7 +90,7 @@ public final class ReportView {
                     t.compareTo(prior)<0||!valid(row)||Integer.parseInt(t.substring(0,4))<1||
                     Integer.parseInt(t.substring(11,13))>23||Integer.parseInt(t.substring(14,16))>59||Integer.parseInt(t.substring(17,19))>59)throw deny();
             try{if(Instant.parse(t).getEpochSecond()>stamp+5)throw deny();}catch(java.time.format.DateTimeParseException invalid){throw deny();}
-            prior=t;String line=t.substring(0,19)+" UTC | "+text(row,"code");
+            prior=t;String line=t.substring(0,26)+" UTC | "+text(row,"code");
             if(row.get("release_sequence")!=null){long seq=number(row,"release_sequence");if(seq<1||seq>2147483647L)throw deny();line+=" | sequence "+seq;}
             lines.add(line+"\n"+text(row,"recovery")+"\n");
         }

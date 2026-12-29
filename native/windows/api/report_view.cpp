@@ -79,15 +79,18 @@ std::string registered_reports_text(const Json& value,std::string_view event,std
        report.at("live_health_verified").as<bool>()||report.at("operations_enabled").as<bool>())deny();
     auto status=text(report,"status");const auto& rows=report.at("rows").as<Array>();
     if(rows.size()>20||(status!="available"&&status!="busy"&&status!="unavailable")||(status!="available"&&!rows.empty()))deny();
-    std::string out="Recent TEST update outcomes | READ ONLY\nLocal redacted reports; not live health or CI proof.\n";
-    if(status=="busy")return out+"Report writer or updater is busy. Refresh later.\n";
+    std::string out="Recent TEST update outcomes | READ ONLY\nLocal redacted reports; not live health or CI proof.\nStatus: "+status+"\n";
+    if(stamp<=now)out+="Observation age: "+std::to_string(now-stamp)+" s\n";
+    else out+="Observation clock offset: +"+std::to_string(stamp-now)+" s (within timestamp tolerance)\n";
+    if(status=="busy")return out+"Report writer or updater is busy. Refresh later. No cached history.\n";
     if(status=="unavailable")return out+"Verified report snapshot unavailable. No cached history.\n";
-    if(rows.empty())return out+"No release reports recorded.\n";
+    out+="Returned reports: "+std::to_string(rows.size())+" of at most 20; not complete history.\n";
+    if(rows.empty())return out+"No release reports in this returned window.\n";
     std::string prior;std::vector<std::string> lines;
     for(const auto& raw:rows){
         const auto& row=raw.as<Object>();keys(row,{"occurred_at_utc","component","result","code","recovery","release_sequence"});
         const auto& t=text(row,"occurred_at_utc");if(t<prior||utc(t)>stamp+5||!valid_outcome(row))deny();prior=t;
-        std::string line=t.substr(0,19)+" UTC | "+text(row,"code");
+        std::string line=t.substr(0,26)+" UTC | "+text(row,"code");
         auto& seq=row.at("release_sequence").value;
         if(!std::holds_alternative<std::nullptr_t>(seq)){auto n=row.at("release_sequence").as<std::int64_t>();if(n<1||n>2147483647)deny();line+=" | sequence "+std::to_string(n);}
         line+="\n"+text(row,"recovery")+"\n";lines.push_back(line);
