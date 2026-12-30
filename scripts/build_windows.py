@@ -11,7 +11,7 @@ from update_fixture import cpp_source
 from update_source_pin import verify_update_sources
 from windows_bench_source_pin import verify_bench_sources
 
-WINDOWS_CLIENT_VERSION="0.1.0-dev.25"
+WINDOWS_CLIENT_VERSION="0.1.0-dev.26"
 
 
 def artifact_name(pin,mode):
