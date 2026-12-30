@@ -12,8 +12,8 @@ from update_fixture_android import java_source
 from update_source_pin import verify_update_sources
 from bench_source_pin import verify_bench_source
 
-ANDROID_CLIENT_VERSION="0.1.0-dev.23"
-ANDROID_VERSION_CODE="23"
+ANDROID_CLIENT_VERSION="0.1.0-dev.24"
+ANDROID_VERSION_CODE="24"
 
 def artifact_name(pin,mode,manifest):
     """Require agreement between local artifact label and Android package metadata."""

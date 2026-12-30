@@ -16,25 +16,25 @@ class CandidateIdentity(unittest.TestCase):
         self.pin=json.loads((ROOT/"config/owner-android-pin.json").read_text())
         self.manifest=(ROOT/"native/android/src/main/AndroidManifest.xml").read_bytes()
     def test_exact_current_build_identity(self):
-        self.assertEqual(self.pin["client_version"],"0.1.0-dev.23")
-        self.assertEqual(build_android.artifact_name(self.pin,"apk",self.manifest),"lfc-owner-android-0.1.0-dev.23-unsigned.apk")
-        self.assertEqual(build_android.artifact_name(self.pin,"portable",self.manifest),"lfc-owner-android-portable-0.1.0-dev.23.jar")
+        self.assertEqual(self.pin["client_version"],"0.1.0-dev.24")
+        self.assertEqual(build_android.artifact_name(self.pin,"apk",self.manifest),"lfc-owner-android-0.1.0-dev.24-unsigned.apk")
+        self.assertEqual(build_android.artifact_name(self.pin,"portable",self.manifest),"lfc-owner-android-portable-0.1.0-dev.24.jar")
     def test_wrong_label_or_mode_denied(self):
-        for version in ("0.1.0-dev.22","0.1.0-dev.24","../output",None):
+        for version in ("0.1.0-dev.23","0.1.0-dev.25","../output",None):
             with self.subTest(version=version),self.assertRaises(ValueError):
                 build_android.artifact_name({**self.pin,"client_version":version},"apk",self.manifest)
         with self.assertRaises(ValueError):build_android.artifact_name(self.pin,"unknown",self.manifest)
     def test_manifest_version_and_package_must_match(self):
         root=ET.fromstring(self.manifest)
-        self.assertEqual((root.get("package"),root.get(NS+"versionCode"),root.get(NS+"versionName")),("lfc.owner.android","23","0.1.0-dev.23"))
+        self.assertEqual((root.get("package"),root.get(NS+"versionCode"),root.get(NS+"versionName")),("lfc.owner.android","24","0.1.0-dev.24"))
         for k,v in (("package","lfc.invalid"),(NS+"versionCode","22"),(NS+"versionName","0.1.0-dev.22")):
             with self.subTest(field=k):
                 altered=ET.fromstring(self.manifest);altered.set(k,v)
                 with self.assertRaises(ValueError):
                     build_android.artifact_name(self.pin,"apk",ET.tostring(altered))
-    def test_provider_and_scope_unchanged(self):
-        self.assertEqual(self.pin["provider_version"],"0.1.0-dev.38")
-        self.assertEqual(self.pin["provider_sha256"],"0e486434afd7ac719ccb95d6b1f5b396e5096caf504896b2a96525f417da9332")
+    def test_exact_reviewed_provider_and_existing_scope(self):
+        self.assertEqual(self.pin["provider_version"],"0.1.0-dev.39")
+        self.assertEqual(self.pin["provider_sha256"],"d420495d213353f0583ace690d448a71f28347ab86c35be89e7e49cf21c15b96")
         self.assertEqual(self.pin["contract_sha256"],"84c87aaa319a5f1f724392cc4d37c1f5ef210a8aba83dd3d0385c220cb483d35")
         self.assertEqual((self.pin["profile"],self.pin["audience"]),("test","lfc-owner-android-api"))
 
