@@ -14,6 +14,10 @@ PROVIDERS=("LFC-Staff-System","LFC-Reg-System")
 PACKAGE=files("lfc_owner.summary")
 
 
+def _fresh_at(data,observed_at):
+    return -5<=observed_at-parse_timestamp(data["as_of"]).timestamp()<=30
+
+
 class OwnerSummaryClient:
     def __init__(self,provider,origin,tls,supplier,*,clock=time):
         if provider not in PROVIDERS or type(origin) is not str or not re.fullmatch(r"https://127\.0\.0\.1:[0-9]{1,5}",origin) or not 1<=int(origin.rsplit(":",1)[1])<=65535 or type(tls) is not TlsClientPolicy or not callable(supplier):
@@ -34,8 +38,7 @@ class OwnerSummaryClient:
         validate_payload(self.contract.operation("getOwnerSummary").responses["200"],result)
         if (result["provider"],result["provider_version"],result["contract_version"],result["org_id"],result["event_id"])!=(self.provider,self.pin["version"],"1.0.0",org,event):
             raise ValueError("Summary scope/version mismatch")
-        age=self.clock()-parse_timestamp(result["as_of"]).timestamp()
-        if not -5<=age<=30:raise ValueError("Stale summary")
+        if not _fresh_at(result,self.clock()):raise ValueError("Stale summary")
         if self.provider=="LFC-Reg-System":
             if not result["synthetic_only"] or result["checked_in"]>result["badge_count"] or result["finance"]["captured_minor"]-result["finance"]["refunded_minor"]!=result["finance"]["net_minor"]:
                 raise ValueError("Inconsistent Reg summary")
@@ -56,10 +59,16 @@ class SummaryGateway:
         for provider in PROVIDERS:
             try:sections[provider]={"status":"ready","data":self.clients[provider].fetch(self.org,self.event)}
             except (CommunicationError,ValueError,RuntimeError,OSError):sections[provider]={"status":"unavailable"}
+        # Both independently verified reads must still be fresh at the
+        # same aggregate observation time; a later provider can take time.
+        observed_at=self.clock()
+        for provider,section in sections.items():
+            if section["status"]=="ready" and not _fresh_at(section["data"],observed_at):
+                sections[provider]={"status":"unavailable"}
         staff,reg=(sections[p] for p in PROVIDERS);both=staff["status"]==reg["status"]=="ready"
         aligned=(staff["data"]["event_revision"]==reg["data"]["reference_revision"] and staff["data"]["event_state"]==reg["data"]["reference_state"]) if both else None
         status="ready" if both and aligned else "partial" if any(x["status"]=="ready" for x in sections.values()) else "unavailable"
-        return {"org_id":self.org,"event_id":self.event,"status":status,"reference_aligned":aligned,"sampled_at_epoch":int(self.clock()),"providers":sections}
+        return {"org_id":self.org,"event_id":self.event,"status":status,"reference_aligned":aligned,"sampled_at_epoch":int(observed_at),"providers":sections}
 
 
 def load_fixture_config(path):
