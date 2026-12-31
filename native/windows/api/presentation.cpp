@@ -18,6 +18,15 @@ std::int64_t number(const Object& o,const char* key){
     auto n=o.at(key).as<std::int64_t>();if(n<0)deny();return n;
 }
 std::string count(const Object& o,const char* key){return std::to_string(number(o,key));}
+const Object* summary_section(const Object& section){
+    auto state=text(section,"status",24);
+    if(state=="ready"&&section.size()==2)return &object(section.at("data"));
+    if(state=="unavailable"&&section.size()==1)return nullptr;
+    deny();
+}
+bool event_state(const std::string& state,bool draft){
+    return (draft&&state=="draft")||state=="published"||state=="closed"||state=="cancelled";
+}
 std::string money(std::int64_t n){return "USD "+std::to_string(n/100)+"."+(n%100<10?"0":"")+std::to_string(n%100);}
 }
 std::vector<Target> targets(const Json& data){
@@ -43,9 +52,17 @@ std::string summary(const Json& value){
     const auto& providers=object(root.at("providers"));
     if(providers.size()!=2)deny();
     const auto& staff=object(providers.at("LFC-Staff-System"));const auto& reg=object(providers.at("LFC-Reg-System"));
+    const auto* staff_data=summary_section(staff);const auto* reg_data=summary_section(reg);
+    const int source_count=(staff_data?1:0)+(reg_data?1:0);
+    if(staff_data&&!event_state(text(*staff_data,"event_state",24),true))deny();
+    if(reg_data&&!event_state(text(*reg_data,"reference_state",24),false))deny();
+    const auto& alignment=root.at("reference_aligned");
+    const bool actual_aligned=source_count==2&&text(*staff_data,"event_state",24)==text(*reg_data,"reference_state",24)&&
+        number(*staff_data,"event_revision")==number(*reg_data,"reference_revision");
+    if(source_count==2?alignment.as<bool>()!=actual_aligned:!std::holds_alternative<std::nullptr_t>(alignment.value))deny();
+    if(overall!=(source_count==0?"unavailable":actual_aligned?"ready":"partial"))deny();
     std::string out="Ecosystem summary / TEST ONLY\r\nStatus: "+overall;
     auto staff_status=text(staff,"status",24),reg_status=text(reg,"status",24);
-    const int source_count=(staff_status=="ready"?1:0)+(reg_status=="ready"?1:0);
     out+="\r\nSources available: "+std::to_string(source_count)+" / 2";
     if(source_count==2){
         const auto aligned=root.at("reference_aligned").as<bool>();

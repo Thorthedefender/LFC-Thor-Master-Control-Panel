@@ -41,6 +41,23 @@ cases = [
                            "Staff operations unavailable; no cached figures.", "Ledger mismatches: 3"], ["Active staff:"]),
     ("neither", neither, ["Sources available: 0 / 2", "Event reference: unavailable for comparison"], ["Active staff:", "Ledger mismatches:"])
 ]
+# Both native displays must reject an incoherent aggregate instead of
+# rendering an invented "ready", aligned or reconciled status.
+def variant(base,change):
+    row=copy.deepcopy(base);change(row);return row
+
+invalid = [
+    ("ready with missing provider", variant(staff_only,lambda r:r.update(status="ready"))),
+    ("partial with no providers", variant(neither,lambda r:r.update(status="partial"))),
+    ("alignment claimed despite revision mismatch", variant(different,lambda r:r.update(reference_aligned=True,status="ready"))),
+    ("alignment denied despite agreement", variant(ready,lambda r:r.update(reference_aligned=False,status="partial"))),
+    ("alignment claimed with one provider", variant(staff_only,lambda r:r.update(reference_aligned=True))),
+    ("unavailable with cached data", variant(staff_only,lambda r:r["providers"]["LFC-Reg-System"].update(data=reg))),
+    ("extra provider", variant(ready,lambda r:r["providers"].update(extra={"status":"ready"}))),
+    ("reconciled despite pending and mismatch", variant(ready,lambda r:r["providers"]["LFC-Reg-System"]["data"]["finance"].update(reconciled=True))),
+    ("invalid event state", variant(ready,lambda r:r["providers"]["LFC-Staff-System"]["data"].update(event_state="unknown"))),
+    ("ready source includes extra wrapper field", variant(ready,lambda r:r["providers"]["LFC-Staff-System"].update(cached=True))),
+]
 commands = [[sys.argv[1]], ["java","-cp",sys.argv[2],"lfc.owner.android.api.Round4SummaryViewTest"]]
 failed = []
 checks = 0
@@ -58,6 +75,12 @@ with tempfile.TemporaryDirectory() as tmp:
                 checks += 1
                 if p.returncode or phrase in p.stdout:
                     failed.append((name,cmd[0],"unexpected "+phrase))
+    for name,row in invalid:
+        path.write_text(json.dumps(row))
+        for cmd in commands:
+            p=subprocess.run([*cmd,str(path)],capture_output=True,text=True,timeout=10)
+            checks+=1
+            if p.returncode!=2 or p.stdout:failed.append((name,cmd[0],"invalid summary displayed"))
 print(f"{checks-len(failed)}/{checks} synthetic summary presentation checks passed")
 for failure in failed:
     print(*failure)

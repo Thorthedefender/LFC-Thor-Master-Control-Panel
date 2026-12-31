@@ -12,7 +12,7 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"src"))
 from lfc_owner.bootstrap import verified_foundation
 
-def run(candidate,staff_package,reg_package,native=False):
+def run(candidate,staff_package,reg_package,native=False,renderers=None):
     pinroot=ROOT/"src/lfc_owner/summary";pins=json.loads((pinroot/"provider-pins.json").read_text())
     for name,package,module in (("LFC-Staff-System",staff_package,"staff_system"),("LFC-Reg-System",reg_package,"reg_system")):
         pin=pins[name];assert sha256(package.read_bytes()).hexdigest()==pin["artifact_sha256"]
@@ -121,10 +121,18 @@ def run(candidate,staff_package,reg_package,native=False):
                 for c in proofs:
                     assert call(c,"enroll")[0]==200;sessions[c]=call(c,"session-open")[1]["session"]
                 def read(c="windows"):return call(c,"summary-status",{"session":sessions[c]})
+                def check_renderers(report,*phrases):
+                    if renderers is None:return
+                    path=root/"reviewed-summary.json";path.write_text(json.dumps(report))
+                    commands=([str(renderers[0])],["java","-cp",str(renderers[1]),"lfc.owner.android.api.Round4SummaryViewTest"])
+                    for command in commands:
+                        result=subprocess.run([*command,str(path)],check=True,capture_output=True,text=True,timeout=10)
+                        assert all(phrase in result.stdout for phrase in phrases)
                 for c in proofs:
                     status,report=read(c);assert status==200 and report["status"]=="ready" and report["reference_aligned"],report
                     r=report["providers"]["LFC-Reg-System"]["data"];assert r["finance"]["captured_minor"]==1001 and r["finance"]["reconciled"] and r["confirmed_orders"]==1
                     raw=json.dumps(report);assert attendee not in raw and order not in raw and payment not in raw and staff_token not in raw and reg_token not in raw
+                    check_renderers(report,"Sources available: 2 / 2","Event reference: aligned","Reconciled: yes","USD 10.01")
                 def check_clients(mode):
                     if not native:return
                     for name,artifact in clients.items():
@@ -136,12 +144,22 @@ def run(candidate,staff_package,reg_package,native=False):
                 assert call("windows","summary-status",{"session":sessions["windows"]},e=other)[0]==403
                 with LocalStore(StoreConfig(staff_root,"LFC-Staff-System","test")) as store:StaffRepository(store).transition(StaffScope(org,event),1,"closed")
                 code,report=read();assert code==200 and report["status"]=="partial" and report["reference_aligned"] is False
+                check_renderers(report,"Sources available: 2 / 2","Event reference: differs")
                 # Stop one actual upstream; no stale financial fallback.
                 reg_server.shutdown();reg_server.server_close()
                 code,report=read();assert code==200 and report["status"]=="partial" and report["reference_aligned"] is None and report["providers"]["LFC-Reg-System"]=={"status":"unavailable"}
+                check_renderers(report,"Sources available: 1 / 2","Registration/finance unavailable; no cached figures.")
                 check_clients("summary-partial")
             finally:
                 if proc.poll() is None:proc.terminate();assert proc.wait(timeout=10)==0
     print("Exact packaged owner + Staff/Reg actual TLS, paid synthetic aggregate, native scope, version alignment, outage-without-stale and privacy passed.")
 
-if __name__=="__main__":run(*(Path(p).absolute() for p in sys.argv[1:4]),native="--native" in sys.argv[4:])
+if __name__=="__main__":
+    from argparse import ArgumentParser
+    parser=ArgumentParser(description=__doc__)
+    parser.add_argument("candidate",type=Path);parser.add_argument("staff",type=Path);parser.add_argument("registration",type=Path)
+    parser.add_argument("--native",action="store_true")
+    parser.add_argument("--renderers",nargs=2,type=Path,metavar=("CPP_PROBE","JAVA_CLASSES"))
+    a=parser.parse_args()
+    run(*(p.absolute() for p in (a.candidate,a.staff,a.registration)),native=a.native,
+        renderers=tuple(p.absolute() for p in a.renderers) if a.renderers else None)
