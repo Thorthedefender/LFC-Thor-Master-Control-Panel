@@ -30,8 +30,8 @@ def verify_source(root,tree):
     if not expected or expected!=actual:raise ValueError("Source inventory differs")
     return len(expected)
 
-def main(candidate,staff,reg,cpp,java):
-    counts=(verify_source(staff,STAFF_TREE),verify_source(reg,REG_TREE))
+def main(candidate,staff,reg,cpp,java,*,staff_tree=STAFF_TREE,reg_tree=REG_TREE,closure_reconciliation=False):
+    counts=(verify_source(staff,staff_tree),verify_source(reg,reg_tree))
     pinroot=ROOT/"src/lfc_owner/summary"
     pins=json.loads((pinroot/"provider-pins.json").read_bytes())
     for name,root,module in (("LFC-Staff-System",staff,"staff_system"),("LFC-Reg-System",reg,"reg_system")):
@@ -47,7 +47,7 @@ def main(candidate,staff,reg,cpp,java):
         raise ValueError("Owning event reference contract differs")
     print("Verified exact Staff/Reg source blobs:",*counts,flush=True)
     from owner_summary import run_suite
-    run_suite(candidate,staff/"src",reg/"src",renderers=(cpp,java))
+    run_suite(candidate,staff/"src",reg/"src",renderers=(cpp,java),closure_reconciliation=closure_reconciliation)
 
 if __name__=="__main__":
     if len(sys.argv)!=6:raise SystemExit("Usage: witness SIGNED_FOUNDATION EXACT_STAFF EXACT_REG CPP JAVA_CLASSES")

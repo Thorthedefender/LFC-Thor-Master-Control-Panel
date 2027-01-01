@@ -20,7 +20,7 @@ def run(candidate,staff_package,reg_package,native=False,renderers=None):
     return run_suite(candidate,staff_package,reg_package,native=native,renderers=renderers)
 
 
-def run_suite(candidate,staff_input,reg_input,*,native=False,renderers=None):
+def run_suite(candidate,staff_input,reg_input,*,native=False,renderers=None,closure_reconciliation=False):
     # Historical package admission remains exclusively in run(). A separately
     # verified current-source witness may use this disposable fixture directly;
     # the fixture never changes the production/runtime provider pins.
@@ -153,6 +153,50 @@ def run_suite(candidate,staff_input,reg_input,*,native=False,renderers=None):
                 with LocalStore(StoreConfig(staff_root,"LFC-Staff-System","test")) as store:StaffRepository(store).transition(StaffScope(org,event),1,"closed")
                 code,report=read();assert code==200 and report["status"]=="partial" and report["reference_aligned"] is False
                 check_renderers(report,"Sources available: 2 / 2","Event reference: differs")
+                if closure_reconciliation:
+                    # Use the real owning event refresh and synthetic two-party
+                    # settlement path. The Master only observes; it cannot issue refunds.
+                    from reg_system.payments import Refunds
+                    with LocalStore(StoreConfig(reg_root,"LFC-Reg-System","test")) as store:
+                        assert RegRepository(store).refresh_event(scope,ref_client,stamped())=="refreshed"
+                    def observe_finance(refunded,net,pending,mismatches,reconciled):
+                        for c in proofs:
+                            code,report=read(c)
+                            assert code==200 and report["status"]=="ready" and report["reference_aligned"] is True
+                            staff,reg=(report["providers"][p]["data"] for p in ("LFC-Staff-System","LFC-Reg-System"))
+                            assert staff["event_state"]==reg["reference_state"]=="closed"
+                            assert staff["event_revision"]==reg["reference_revision"]==2
+                            assert reg["confirmed_orders"]==1 and reg["pending_orders"]==0 and reg["attendee_count"]==1
+                            f=reg["finance"]
+                            assert (f["captured_minor"],f["refunded_minor"],f["net_minor"],f["pending_refund_count"],f["mismatch_count"],f["reconciled"])==(1001,refunded,net,pending,mismatches,reconciled)
+                            raw=json.dumps(report)
+                            assert all(value not in raw for value in (attendee,order,payment,staff_token,reg_token))
+                            check_renderers(report,"Sources available: 2 / 2","Event reference: aligned","Captured: USD 10.01",
+                                            f"Refunded: USD {refunded//100}.{refunded%100:02d}",f"Net: USD {net//100}.{net%100:02d}",
+                                            f"Ledger mismatches: {mismatches}","Reconciled: "+("yes" if reconciled else "not yet"))
+                    observe_finance(0,1001,0,0,True)
+                    print("PASS closed event re-aligned, revenue and order continuity preserved on both portable Master renderers")
+                    subjects=[new_id(),new_id()]; actors=[new_id(),new_id()]
+                    directory_map=dict(zip(subjects,actors,strict=True))
+                    class RefundDirectory:
+                        def resolve(self,issuer,subject):
+                            return SubjectBinding(directory_map[subject],"staff",True) if issuer==staff_trust.issuer and subject in directory_map else None
+                    tokens=[staff_issuer.issue(s,"reg.refund.request reg.refund.execute").access for s in subjects]
+                    grants=tuple(Grant(a,"staff",org,event,action,"allow",int(time())+180) for a in actors for action in ("reg.refund.request","reg.refund.execute"))
+                    refund_id=new_id()
+                    with LocalStore(StoreConfig(reg_root,"LFC-Reg-System","test")) as store:
+                        refunds=Refunds(store,staff_trust,staff_issuer,RefundDirectory(),grants,Settlement(store,public,profile="test"),rail,clock=time)
+                        assert refunds.request(tokens[0],scope,payment,refund_id,400)=="requested"
+                        assert refunds.approve(tokens[0],scope,refund_id)=="denied"
+                        assert refunds.approve(tokens[1],scope,refund_id)=="approved"
+                        assert refunds.execute(tokens[0],scope,refund_id,fault="after")=="submitted"
+                        observe_finance(0,1001,1,1,False)
+                        print("PASS lost synthetic refund response remains pending and unreconciled in both displays")
+                        assert refunds.execute(tokens[0],scope,refund_id)=="settled"
+                        assert refunds.execute(tokens[0],scope,refund_id)=="settled"
+                        assert store.connection.execute("SELECT count(*) FROM ledger_postings").fetchone()[0]==4
+                    observe_finance(400,601,0,0,True)
+                    print("PASS exact refund retry reconciles once; both Master displays observe final net")
                 # Stop one actual upstream; no stale financial fallback.
                 reg_server.shutdown();reg_server.server_close()
                 code,report=read();assert code==200 and report["status"]=="partial" and report["reference_aligned"] is None and report["providers"]["LFC-Reg-System"]=={"status":"unavailable"}
