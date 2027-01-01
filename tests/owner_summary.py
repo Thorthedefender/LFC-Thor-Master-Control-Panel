@@ -6,21 +6,21 @@ from zipfile import ZipFile
 from threading import Thread
 from datetime import datetime,timezone
 from time import time
-import json,select,ssl,subprocess,sys,tempfile,urllib.request,urllib.error
+import json,os,select,ssl,subprocess,sys,tempfile,urllib.request,urllib.error
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"src"))
 from lfc_owner.bootstrap import verified_foundation
 
-def run(candidate,staff_package,reg_package,native=False,renderers=None):
+def run(candidate,staff_package,reg_package,native=False,renderers=None,*,source_only=False,closure_reconciliation=False):
     pinroot=ROOT/"src/lfc_owner/summary";pins=json.loads((pinroot/"provider-pins.json").read_text())
     for name,package,module in (("LFC-Staff-System",staff_package,"staff_system"),("LFC-Reg-System",reg_package,"reg_system")):
         pin=pins[name];assert sha256(package.read_bytes()).hexdigest()==pin["artifact_sha256"]
         with ZipFile(package) as z:assert z.read(module+"/summary/owner-summary-v1.json")== (pinroot/pin["contract"]).read_bytes()
-    return run_suite(candidate,staff_package,reg_package,native=native,renderers=renderers)
+    return run_suite(candidate,staff_package,reg_package,native=native,renderers=renderers,source_only=source_only,closure_reconciliation=closure_reconciliation)
 
 
-def run_suite(candidate,staff_input,reg_input,*,native=False,renderers=None,closure_reconciliation=False):
+def run_suite(candidate,staff_input,reg_input,*,native=False,renderers=None,closure_reconciliation=False,source_only=False):
     # Historical package admission remains exclusively in run(). A separately
     # verified current-source witness may use this disposable fixture directly;
     # the fixture never changes the production/runtime provider pins.
@@ -102,16 +102,23 @@ def run_suite(candidate,staff_input,reg_input,*,native=False,renderers=None,clos
             path=root/name;path.write_text(token);path.chmod(0o600)
         summary=root/"summary.json";summary.write_text(json.dumps({"org_id":org,"event_id":event,"ca_file":"cert.pem","staff_origin":staff_origin,"reg_origin":reg_origin,"staff_proof":"staff.txt","reg_proof":"reg.txt"}));summary.chmod(0o600)
         local=root/"owner.json";local.write_text('{"schema_version":1,"profile":"test","log_level":"INFO"}')
-        subprocess.run([sys.executable,str(ROOT/"scripts/build.py"),"--output-dir",str(root/"bin")],check=True,timeout=20)
-        owner_package=next((root/"bin").glob("*.pyz"))
+        if source_only:
+            if native:raise ValueError("Source-only witness cannot build native clients")
+            owner_command=[sys.executable,"-B","-m","lfc_owner"]
+            owner_env={**os.environ,"PYTHONPATH":str(ROOT/"src"),"PYTHONDONTWRITEBYTECODE":"1"}
+        else:
+            subprocess.run([sys.executable,str(ROOT/"scripts/build.py"),"--output-dir",str(root/"bin")],check=True,timeout=20)
+            owner_package=next((root/"bin").glob("*.pyz"))
+            owner_command=[sys.executable,str(owner_package)]
+            owner_env=None
         clients={}
         if native:
             for kind in ("windows","android"):
                 dest=root/kind
                 subprocess.run([sys.executable,str(ROOT/("scripts/build_"+kind+".py")),"--candidate",str(candidate),"--provider",str(owner_package),"--output-dir",str(dest),"--mode","portable"],check=True,timeout=120)
                 clients[kind]=next(dest.iterdir())
-        args=[sys.executable,str(owner_package),"--foundation-candidate",str(candidate),"--config",str(local),"--test-tls-cert",str(cert),"--test-tls-key",str(key),"--test-summary-config",str(summary),"owner-fixture"]
-        with subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,cwd=root) as proc:
+        args=[*owner_command,"--foundation-candidate",str(candidate),"--config",str(local),"--test-tls-cert",str(cert),"--test-tls-key",str(key),"--test-summary-config",str(summary),"owner-fixture"]
+        with subprocess.Popen(args,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,cwd=root,env=owner_env) as proc:
             try:
                 assert select.select([proc.stdout],[],[],10)[0]
                 line=proc.stdout.readline()
@@ -212,7 +219,7 @@ def run_suite(candidate,staff_input,reg_input,*,native=False,renderers=None,clos
                                     "Registration/finance unavailable; no cached figures.","do not infer zeros or live service health.")
             finally:
                 if proc.poll() is None:proc.terminate();assert proc.wait(timeout=10)==0
-    print("Disposable packaged owner + exact Staff/Reg inputs over TLS: paid synthetic aggregate, native scope, version alignment, partial and total outage-without-stale, privacy passed.")
+    print("Disposable "+("source" if source_only else "packaged")+" owner + exact Staff/Reg inputs over TLS: paid synthetic aggregate, native scope, version alignment, partial and total outage-without-stale, privacy passed.")
 
 if __name__=="__main__":
     from argparse import ArgumentParser
