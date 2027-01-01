@@ -17,7 +17,15 @@ def run(candidate,staff_package,reg_package,native=False,renderers=None):
     for name,package,module in (("LFC-Staff-System",staff_package,"staff_system"),("LFC-Reg-System",reg_package,"reg_system")):
         pin=pins[name];assert sha256(package.read_bytes()).hexdigest()==pin["artifact_sha256"]
         with ZipFile(package) as z:assert z.read(module+"/summary/owner-summary-v1.json")== (pinroot/pin["contract"]).read_bytes()
-        sys.path.insert(0,str(package))
+    return run_suite(candidate,staff_package,reg_package,native=native,renderers=renderers)
+
+
+def run_suite(candidate,staff_input,reg_input,*,native=False,renderers=None):
+    # Historical package admission remains exclusively in run(). A separately
+    # verified current-source witness may use this disposable fixture directly;
+    # the fixture never changes the production/runtime provider pins.
+    for source in (staff_input,reg_input):
+        sys.path.insert(0,str(source))
     with verified_foundation(candidate),tempfile.TemporaryDirectory(prefix="lfc-owner-summary-") as temp,ExitStack() as cleanup:
         from lfc_foundation.config import Config
         from lfc_foundation.data import LocalStore,StoreConfig
@@ -150,9 +158,17 @@ def run(candidate,staff_package,reg_package,native=False,renderers=None):
                 code,report=read();assert code==200 and report["status"]=="partial" and report["reference_aligned"] is None and report["providers"]["LFC-Reg-System"]=={"status":"unavailable"}
                 check_renderers(report,"Sources available: 1 / 2","Registration/finance unavailable; no cached figures.")
                 check_clients("summary-partial")
+                # Total upstream loss must not resurrect either earlier snapshot.
+                staff_server.shutdown();staff_server.server_close()
+                for c in proofs:
+                    code,report=read(c)
+                    assert code==200 and report["status"]=="unavailable" and report["reference_aligned"] is None
+                    assert all(section=={"status":"unavailable"} for section in report["providers"].values())
+                    check_renderers(report,"Sources available: 0 / 2","Staff operations unavailable; no cached figures.",
+                                    "Registration/finance unavailable; no cached figures.","do not infer zeros or live service health.")
             finally:
                 if proc.poll() is None:proc.terminate();assert proc.wait(timeout=10)==0
-    print("Exact packaged owner + Staff/Reg actual TLS, paid synthetic aggregate, native scope, version alignment, outage-without-stale and privacy passed.")
+    print("Disposable packaged owner + exact Staff/Reg inputs over TLS: paid synthetic aggregate, native scope, version alignment, partial and total outage-without-stale, privacy passed.")
 
 if __name__=="__main__":
     from argparse import ArgumentParser
