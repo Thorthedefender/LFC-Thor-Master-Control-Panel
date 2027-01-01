@@ -30,7 +30,7 @@ def verify_source(root,tree):
     if not expected or expected!=actual:raise ValueError("Source inventory differs")
     return len(expected)
 
-def main(candidate,staff,reg,cpp,java,*,staff_tree=STAFF_TREE,reg_tree=REG_TREE,closure_reconciliation=False):
+def verify_inputs(staff,reg,staff_tree,reg_tree):
     counts=(verify_source(staff,staff_tree),verify_source(reg,reg_tree))
     pinroot=ROOT/"src/lfc_owner/summary"
     pins=json.loads((pinroot/"provider-pins.json").read_bytes())
@@ -46,6 +46,10 @@ def main(candidate,staff,reg,cpp,java,*,staff_tree=STAFF_TREE,reg_tree=REG_TREE,
     if sha256(raw).hexdigest()!=pin["contract_sha256"] or raw!=(pinroot/"event-reference-v1.json").read_bytes():
         raise ValueError("Owning event reference contract differs")
     print("Verified exact Staff/Reg source blobs:",*counts,flush=True)
+    return counts
+
+def main(candidate,staff,reg,cpp,java,*,staff_tree=STAFF_TREE,reg_tree=REG_TREE,closure_reconciliation=False):
+    verify_inputs(staff,reg,staff_tree,reg_tree)
     from owner_summary import run_suite
     run_suite(candidate,staff/"src",reg/"src",renderers=(cpp,java),closure_reconciliation=closure_reconciliation)
 
