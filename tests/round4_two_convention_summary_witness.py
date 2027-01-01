@@ -15,8 +15,8 @@ STAFF_TREE="586e125a917ee71608a6352c425d30796b724893"
 REG_TREE="e13cfda3201fb169ce496f080582af7abed1572d"
 
 
-def main(candidate,staff,reg,cpp,java):
-    verify_inputs(staff,reg,STAFF_TREE,REG_TREE)
+def main(candidate,staff,reg,cpp,java,*,staff_tree=STAFF_TREE,reg_tree=REG_TREE,finance_integrity=False):
+    verify_inputs(staff,reg,staff_tree,reg_tree)
     sys.path[:0]=[str(staff/"src"),str(reg/"src"),str(ROOT/"src")]
     from lfc_owner.bootstrap import verified_foundation
     with verified_foundation(candidate),tempfile.TemporaryDirectory(prefix="lfc-two-conventions-") as tmp,ExitStack() as stack:
@@ -81,7 +81,7 @@ def main(candidate,staff,reg,cpp,java):
         ref_client=StaffEventClient(serve(ReferenceServer(reference,tls,profile="test")),lambda:SecretValue(token.encode()),client_tls,profile="test")
         private=Ed25519PrivateKey.generate();public=private.public_key().public_bytes_raw()
         rail=SyntheticRail(root/"rail",SecretValue(private.private_bytes_raw()),profile="test")
-        private_ids=list(staff_ids)
+        private_ids=list(staff_ids);tiers=[];first_orders=[]
         rt=TrustPolicy("https://staff.synthetic.invalid","lfc-reg-api","staff",staff_acr="urn:lfc:test:mfa")
         ri=SyntheticAuthority(cfg,rt)
         at=TrustPolicy("https://attendee.synthetic.invalid","lfc-reg-api","attendee");ai=SyntheticAuthority(cfg,at)
@@ -98,7 +98,7 @@ def main(candidate,staff,reg,cpp,java):
                 scope=EventScope(org,event);repo.refresh_event(scope,ref_client,stamped())
                 subj,actor=new_id(),new_id();staff_token=ri.issue(subj,"reg.catalog.manage").access
                 admin=CatalogAdmin(store,rt,ri,CatalogStaffDirectory(rt.issuer,subj,actor),(Grant(actor,"staff",org,event,"reg.catalog.manage","allow",expiry()),))
-                pool,tier=new_id(),new_id();price=1001 if index==0 else 2701
+                pool,tier=new_id(),new_id();tiers.append(tier);price=1001 if index==0 else 2701
                 admin.pool(staff_token,scope,pool,"Synthetic pool",3)
                 admin.tier(staff_token,scope,tier,pool,"Synthetic tier",price,"2020-01-01T00:00:00.000Z","2035-01-01T00:00:00.000Z","verified-attendee")
                 admin.fee_policy(staff_token,scope,1,0,0)
@@ -108,6 +108,7 @@ def main(candidate,staff,reg,cpp,java):
                     buyer=shared_actor if n==0 else auth.onboard(access)
                     session=auth.open_session(access,"website-attendee");attendee,hold,cart,order,payment=(new_id() for _ in range(5))
                     private_ids.extend((buyer,attendee,order,payment))
+                    if index==0:first_orders.append(order)
                     assert repo.create_profile(scope,attendee,buyer,"Synthetic private buyer","2028-01-01T00:00:00.000Z",stamped())=="created"
                     assert sales.reserve(session.secret,access,session.client,scope,hold,tier,1)["status"]=="held"
                     assert orders.create_cart(session.secret,access,session.client,scope,cart)=="created"
@@ -171,7 +172,7 @@ def main(candidate,staff,reg,cpp,java):
             for client in proofs:
                 assert call(index,client,"enroll")[0]==200
                 code,data=call(index,client,"session-open");assert code==200;sessions[client]=data["session"]
-        def observe(index,client,expected_state,rev):
+        def observe(index,client,expected_state,rev,*,extra_confirmed=0,pending=0,mismatch=0):
             sessions=owners[index][3]
             code,report=call(index,client,"summary-status",{"session":sessions[client]})
             assert code==200 and report["status"]=="ready" and report["reference_aligned"] is True
@@ -181,16 +182,19 @@ def main(candidate,staff,reg,cpp,java):
             assert staffing["event_state"]==registration["reference_state"]==expected_state
             assert staffing["event_revision"]==registration["reference_revision"]==rev
             assert staffing["active_staff"]==staffing["shift_count"]==staffing["shift_assignments"]==index+1
-            assert registration["attendee_count"]==registration["confirmed_orders"]==index+1 and registration["pending_orders"]==0
+            assert registration["attendee_count"]==index+1
+            assert registration["confirmed_orders"]==index+1+extra_confirmed and registration["pending_orders"]==pending
             captured=1001 if index==0 else 5402
-            assert registration["finance"]["captured_minor"]==registration["finance"]["net_minor"]==captured and registration["finance"]["reconciled"] is True
+            assert registration["finance"]["captured_minor"]==registration["finance"]["net_minor"]==captured
+            assert registration["finance"]["mismatch_count"]==mismatch and registration["finance"]["reconciled"] is (mismatch==0)
             raw=json.dumps(report)
             assert all(x not in raw for x in private_ids+sp+rp+[events[1-index]])
             view=root/"summary-view.json";view.write_text(raw)
             for command in ([str(cpp)],["java","-cp",str(java),"lfc.owner.android.api.Round4SummaryViewTest"]):
                 rendered=subprocess.run([*command,str(view)],check=True,capture_output=True,text=True,timeout=10).stdout
-                assert f"Active staff: {index+1}" in rendered and f"Orders confirmed / pending: {index+1} / 0" in rendered
-                assert f"Captured: USD {captured//100}.{captured%100:02d}" in rendered and "Reconciled: yes" in rendered
+                assert f"Active staff: {index+1}" in rendered and f"Orders confirmed / pending: {index+1+extra_confirmed} / {pending}" in rendered
+                assert f"Captured: USD {captured//100}.{captured%100:02d}" in rendered and ("Reconciled: not yet" if mismatch else "Reconciled: yes") in rendered
+                assert f"Ledger mismatches: {mismatch}" in rendered
                 assert ("USD 54.02" if index==0 else "USD 10.01") not in rendered
             return report
         for index,(_,proofs,_,sessions) in enumerate(owners):
@@ -199,6 +203,39 @@ def main(candidate,staff,reg,cpp,java):
                 assert call(index,client,"summary-status",{"session":sessions[client]},event=events[1-index])[0]==403
                 assert call(index,client,"summary-status",{"session":owners[1-index][3][client]},proof=owners[1-index][1][client])[0]==403
         print("PASS both Master fixtures and renderers retain independent convention staff/orders/totals; cross-event proof/session denied",flush=True)
+        if finance_integrity:
+            # Deliberate inconsistency in disposable TEST data only; no
+            # production payment or order manipulation. Both real owning
+            # HTTPS reports and portable native views must keep scopes apart.
+            def both_views(**expected):
+                for index,(_,proofs,_,_) in enumerate(owners):
+                    for client in proofs:
+                        observe(index,client,"published",1,**(expected if index==0 else {}))
+            with LocalStore(StoreConfig(rr,"LFC-Reg-System","test")) as store:
+                with store.transaction() as db:
+                    db.execute("UPDATE reg_orders SET total_minor=total_minor+1,fee_minor=fee_minor+1 WHERE id=?",(first_orders[0],))
+            both_views(mismatch=1)
+            print("PASS signed settlement with changed owning amount visibly unreconciled in both Master views; other convention unchanged",flush=True)
+            with LocalStore(StoreConfig(rr,"LFC-Reg-System","test")) as store:
+                with store.transaction() as db:
+                    db.execute("UPDATE reg_orders SET total_minor=total_minor-1,fee_minor=fee_minor-1 WHERE id=?",(first_orders[0],))
+                scope=EventScope(org,events[0]);auth=AttendeeAuthority(store,at,Att())
+                session=auth.open_session(shared_access,"website-attendee")
+                sales=CatalogSales(store,auth,ref_client);orders=Orders(store,auth,ref_client)
+                hold,cart,unpaid=new_id(),new_id(),new_id();private_ids.append(unpaid)
+                assert sales.reserve(session.secret,shared_access,session.client,scope,hold,tiers[0],1)["status"]=="held"
+                assert orders.create_cart(session.secret,shared_access,session.client,scope,cart)=="created"
+                assert orders.add(session.secret,shared_access,session.client,scope,cart,hold)=="added"
+                assert orders.checkout(session.secret,shared_access,session.client,scope,cart,unpaid)["state"]=="pending"
+                both_views(pending=1)
+                with store.transaction() as db:
+                    db.execute("UPDATE reg_orders SET state='confirmed' WHERE id=?",(unpaid,))
+                both_views(extra_confirmed=1,mismatch=1)
+                with store.transaction() as db:
+                    db.execute("UPDATE reg_orders SET state='pending' WHERE id=?",(unpaid,))
+                assert orders.cancel_pending(session.secret,shared_access,session.client,scope,unpaid)=="cancelled"
+            both_views()
+            print("PASS missing payment on billable confirmation visibly unreconciled; legitimate pending and restored state remain distinct; other convention unchanged",flush=True)
         with LocalStore(StoreConfig(sr,"LFC-Staff-System","test")) as store:assert StaffRepository(store).transition(StaffScope(org,events[0]),1,"closed")=="updated"
         with LocalStore(StoreConfig(rr,"LFC-Reg-System","test")) as store:assert RegRepository(store).refresh_event(EventScope(org,events[0]),ref_client,stamped())=="refreshed"
         for index,(_,proofs,_,_) in enumerate(owners):
