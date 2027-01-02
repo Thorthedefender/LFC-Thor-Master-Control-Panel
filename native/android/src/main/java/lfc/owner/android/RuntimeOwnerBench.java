@@ -43,7 +43,7 @@ final class RuntimeOwnerBench {
     static String event(){BoundSelection b=boundSelection();if(b!=null)return b.p.event;OwnerBenchSession s=selection();return s==null?FixtureConfig.EVENT:s.profile().event();}
     static String ca(){BoundSelection b=boundSelection();if(b!=null)return b.p.ca;OwnerBenchSession s=selection();return s==null?FixtureConfig.CA:s.profile().certificateBase64();}
     static String device(){BoundSelection b=boundSelection();if(b!=null)return b.p.device;OwnerBenchSession s=selection();return s==null?null:s.profile().device();}
-    static String update(OwnerBenchSession captured,boolean stage,java.nio.file.Path root)throws Exception{
+    static String update(OwnerBenchSession captured,boolean stage,java.nio.file.Path root,String installedVersion,long installedCode)throws Exception{
         if(bound!=null)return "No signed native update offer in this bound owner test fixture.";
         if(captured==null){
             if(selected!=null||!FixtureUpdateConfig.enabled())return "No approved test update channel configured.";
@@ -54,7 +54,8 @@ final class RuntimeOwnerBench {
         if(stage){NativeOfferSource.StageResult r=source.stageBound(root);
             return "Synthetic fixture baseline: dev.0\nStaging: "+r.status+"\nArtifact: "+r.name+"\nVersion: "+r.version+"\nNo installation.";}
         NativeOffer.Verified r=source.checkBound();
-        return "Synthetic fixture baseline: dev.0\nVerified offer: "+r.version+"\n"+r.status+"\nSequence: "+r.sequence+"\nNo installation.";
+        if(captured!=selected||!captured.active())return "No verified current owner TEST offer. No installation.";
+        return lfc.owner.android.api.OwnerUpdateVersion.describe(r,installedVersion,installedCode,System.currentTimeMillis()/1000L);
     }
     static OwnerClient client(String device,String proof)throws Exception{
         BoundSelection b=boundSelection();if(b!=null){if(!b.p.device.equals(device))throw new IllegalArgumentException("Bound owner device mismatch");return new OwnerClient(b.transport(()->b==bound&&b.active()),proof,()->System.currentTimeMillis()/1000L);}

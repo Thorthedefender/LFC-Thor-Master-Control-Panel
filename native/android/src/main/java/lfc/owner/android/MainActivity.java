@@ -250,6 +250,7 @@ public final class MainActivity extends Activity {
         return root.toAbsolutePath();
     }
     private void readOrPreview(){readOrPreview(false);}
+    @SuppressWarnings("deprecation") // API 26–27 package version code and legacy package-info overload.
     private void readOrPreview(boolean confirmed){
         final int choice=selectedCommand();
         if(choice==17&&!confirmed){
@@ -257,6 +258,11 @@ public final class MainActivity extends Activity {
                 .setMessage("Stage exact signed test bytes only. Do not install or remove the existing owner app.").setNegativeButton("Cancel",null)
                 .setPositiveButton("Stage",(d,w)->readOrPreview(true)).show();return;
         }
+        String version=null;long code=-1;
+        if(choice==16){try{android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);
+            version=info.versionName;code=android.os.Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode;
+        }catch(android.content.pm.PackageManager.NameNotFoundException|RuntimeException unavailable){}}
+        final String installedVersion=version;final long installedCode=code;
         final lfc.owner.android.api.OwnerBenchSession captured=RuntimeOwnerBench.current();OwnerPresentation.Target selected=chosenTarget();
         final String t=selected==null?"":selected.id;
         if(previewCommand(choice)&&(op.getText().length()==0||(shownPending!=null&&shownPending.state.matches("completed|failed")&&shownPending.operation.equals(op.getText().toString()))))op.setText(UUID.randomUUID().toString());
@@ -277,8 +283,8 @@ public final class MainActivity extends Activity {
                 case 11:case 12:case 20:case 21:if(!argumentFresh()||!argumentTarget.equals(t))throw new IllegalStateException("Backup selection expired");clearArguments();row=client.databasePreview(o,t,choice==11?"restore":choice==12?"migrate":choice==20?"reset":"delete",a);break;
                 case 13:row=client.status();break;
                 case 14:return OwnerPresentation.summary(client.summaryStatus());
-                case 15:return client.updateStatus();case 16:return RuntimeOwnerBench.update(captured,false,null);
-                case 17:return RuntimeOwnerBench.update(captured,true,privateStageRoot());
+                case 15:return client.updateStatus();case 16:return RuntimeOwnerBench.update(captured,false,null,installedVersion,installedCode);
+                case 17:return RuntimeOwnerBench.update(captured,true,privateStageRoot(),null,-1);
                 case 26:clearArguments();row=client.benchCheckReview(o);break;
                 case 22:case 24:{clearArguments();String lane=choice==22?"device-admin":"promotion";arguments=client.level0List(lane);argumentTarget=lane;argumentUntil=android.os.SystemClock.elapsedRealtime()+30000;
                     return arguments.isEmpty()?"No eligible bound choices.":"Select the reviewed provider option in the corresponding preview command.\n"+arguments.toString();}
