@@ -1,3 +1,4 @@
+#include "../api/client_identity.hpp"
 #include "registered_workspace.hpp"
 #include "bound_device_key.hpp"
 #include "operation_vault.hpp"
@@ -264,7 +265,7 @@ int run_registered_workspace(HINSTANCE instance){
     WNDCLASSW wc{};wc.lpfnWndProc=proc;wc.hInstance=instance;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);
     wc.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);wc.lpszClassName=L"LFCRegisteredOwnerStatus";
     if(!RegisterClassW(&wc)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 2;
-    HWND hwnd=CreateWindowExW(0,wc.lpszClassName,L"LFC Master | Registered TEST bench",WS_OVERLAPPEDWINDOW,
+    HWND hwnd=CreateWindowExW(0,wc.lpszClassName,identity::registered_title,WS_OVERLAPPEDWINDOW,
        CW_USEDEFAULT,CW_USEDEFAULT,850,680,nullptr,nullptr,instance,&workspace);
     if(!hwnd)return 2;
     ShowWindow(hwnd,SW_SHOW);UpdateWindow(hwnd);

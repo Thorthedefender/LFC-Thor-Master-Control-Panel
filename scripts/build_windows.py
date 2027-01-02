@@ -11,11 +11,15 @@ from update_fixture import cpp_source
 from update_source_pin import verify_update_sources
 from windows_bench_source_pin import verify_bench_sources
 
-WINDOWS_CLIENT_VERSION="0.1.0-dev.26"
+WINDOWS_CLIENT_VERSION="0.1.0-dev.27"
 
 
 def artifact_name(pin,mode):
     """Keep the current local build identity separate from prior artifacts."""
+    identity=(ROOT/"native/windows/api/client_identity.hpp").read_text()
+    if (f'client_version[]="{WINDOWS_CLIENT_VERSION}";' not in identity
+        or identity.count(f'| {WINDOWS_CLIENT_VERSION.removeprefix("0.1.0-")} |')!=2):
+        raise ValueError("Compiled Windows display identity mismatch")
     if pin.get("client_version")!=WINDOWS_CLIENT_VERSION or mode not in ("windows","portable"):
         raise ValueError("Exact Windows client artifact identity required")
     if mode=="windows":

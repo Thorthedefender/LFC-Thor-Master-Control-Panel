@@ -1,3 +1,4 @@
+#include "../api/client_identity.hpp"
 #include "workspace.hpp"
 #include "registered_workspace.hpp"
 #include "secure_transport.hpp"
@@ -317,7 +318,7 @@ LRESULT CALLBACK window_proc(HWND hwnd,UINT message,WPARAM wparam,LPARAM lparam)
 int run_workspace(HINSTANCE instance){
     Workspace w;w.instance=instance;WNDCLASSW klass{};klass.lpfnWndProc=window_proc;klass.hInstance=instance;klass.hCursor=LoadCursorW(nullptr,IDC_ARROW);klass.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);klass.lpszClassName=L"LFCOwnerWorkspace";
     if(!RegisterClassW(&klass)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return 2;
-    HWND hwnd=CreateWindowExW(0,klass.lpszClassName,L"LFC Thor Master Control Panel | Isolated test only",WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,920,720,nullptr,nullptr,instance,&w);
+    HWND hwnd=CreateWindowExW(0,klass.lpszClassName,identity::legacy_title,WS_OVERLAPPEDWINDOW,CW_USEDEFAULT,CW_USEDEFAULT,920,720,nullptr,nullptr,instance,&w);
     if(!hwnd)return 2;ShowWindow(hwnd,SW_SHOW);UpdateWindow(hwnd);
     MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){if(!IsDialogMessageW(hwnd,&msg)){TranslateMessage(&msg);DispatchMessageW(&msg);}}
     if(w.worker.joinable())w.worker.join();return static_cast<int>(msg.wParam);
